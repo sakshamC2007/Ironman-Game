@@ -3,12 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Iron Legion</title>
+  <title>Iron Legion 3D</title>
   <link rel="stylesheet" href="./style.css" />
+  <!-- Three.js from CDN (no build step required for Render Static Site) -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
   <div id="game-shell">
-    <canvas id="gameCanvas"></canvas>
+    <div id="canvasHost"></div>
+
+    <!-- 1st-Person Helmet Visor Overlay (only shown in 1st-Person mode) -->
+    <div id="fpvOverlay" class="fpv-overlay hidden">
+      <div class="visor-frame top"></div>
+      <div class="visor-frame bottom"></div>
+      <div class="visor-reticle">
+        <div class="ring"></div>
+        <div class="crosshair-h"></div>
+        <div class="crosshair-v"></div>
+      </div>
+      <div class="visor-tag">OPTIC LINK // 1ST PERSON</div>
+    </div>
 
     <!-- HUD Overlay -->
     <div id="hud" class="hud hidden">
@@ -22,7 +36,6 @@
             <div id="hpFill" class="bar-fill hp"></div>
           </div>
         </div>
-
         <div class="bar-group">
           <div class="bar-label">
             <span>ARC REACTOR</span>
@@ -44,18 +57,18 @@
           <span id="scoreText" class="value">0</span>
         </div>
         <div class="stat-pill">
-          <span class="label">BEST</span>
-          <span id="bestText" class="value">0</span>
+          <span class="label">VIEW [V]</span>
+          <span id="viewText" class="value small">3RD</span>
         </div>
       </div>
 
       <div class="hud-right">
-        <div class="ability" id="missileBox">
+        <div class="ability">
           <span class="key">Q</span>
           <span class="name">MISSILES</span>
           <span id="missileCount" class="badge">6</span>
         </div>
-        <div class="ability" id="specialBox">
+        <div class="ability">
           <span class="key">E / RMB</span>
           <span id="hudSpecialName" class="name">FLAMETHROWER</span>
           <span id="specialStatus" class="badge ready">RDY</span>
@@ -63,24 +76,22 @@
       </div>
     </div>
 
-    <!-- Launch / Hangar Overlay -->
+    <!-- Launch / 3D Armory Overlay -->
     <div id="startScreen" class="overlay menu-overlay">
       <div class="panel launch-panel">
-        <p class="eyebrow">STARK ARMORY // SELECT YOUR SUIT</p>
+        <p class="eyebrow">STARK ARMORY // 3D FLIGHT SIM</p>
         <h1>IRON LEGION</h1>
-        <p class="subtitle">Choose an armor with its own special ability and defend the coastal skyline.</p>
+        <p class="subtitle">Select your armor. Press <strong>V</strong> in flight to switch between 1st-Person and 3rd-Person views.</p>
 
-        <!-- Suit Selector Grid -->
         <div id="suitGrid" class="suit-grid"></div>
 
-        <!-- Selected Suit Controls -->
         <div class="controls-grid">
-          <div><kbd>W A S D</kbd> / <kbd>ARROWS</kbd> Flight</div>
-          <div><kbd>SHIFT</kbd> Thruster Boost</div>
-          <div><kbd>LMB</kbd> Primary Fire</div>
+          <div><kbd>W A S D</kbd> Flight</div>
+          <div><kbd>V</kbd> 1st / 3rd View</div>
+          <div><kbd>SHIFT</kbd> Boost</div>
+          <div><kbd>LMB</kbd> Repulsors</div>
           <div><kbd>E</kbd> / <kbd>RMB</kbd> <span id="menuSpecialLabel">Flamethrower</span></div>
-          <div><kbd>Q</kbd> Homing Missiles</div>
-          <div><kbd>P</kbd> Pause &amp; Save</div>
+          <div><kbd>Q</kbd> Missiles</div>
         </div>
 
         <p id="highScoreBanner" class="high-score-banner hidden"></p>
@@ -99,6 +110,7 @@
         <h2>PAUSED</h2>
         <div class="btn-row stacked">
           <button id="resumeBtn" class="btn-primary">RESUME</button>
+          <button id="toggleViewPauseBtn" class="btn-secondary">SWITCH VIEW (1ST / 3RD)</button>
           <button id="quitToMenuBtn" class="btn-secondary">ARMORY &amp; MENU</button>
         </div>
       </div>
