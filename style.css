@@ -24,18 +24,93 @@ body {
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-#game-shell {
+#game-shell,
+#canvasHost {
   position: relative;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
 }
 
-#gameCanvas {
+#canvasHost canvas {
   display: block;
   width: 100%;
   height: 100%;
   cursor: crosshair;
+}
+
+/* 1st-Person Visor Overlay */
+.fpv-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.visor-frame.top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  background: linear-gradient(180deg, rgba(185, 43, 39, 0.25), transparent);
+  border-bottom: 1px solid rgba(90, 230, 255, 0.25);
+}
+
+.visor-frame.bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 70px;
+  background: linear-gradient(0deg, rgba(18, 12, 10, 0.55), transparent);
+  border-top: 1px solid rgba(90, 230, 255, 0.2);
+}
+
+.visor-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 72px;
+  height: 72px;
+}
+
+.visor-reticle .ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(90, 230, 255, 0.65);
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(90, 230, 255, 0.35);
+}
+
+.visor-reticle .crosshair-h {
+  position: absolute;
+  top: 50%;
+  left: -14px;
+  right: -14px;
+  height: 1px;
+  background: rgba(90, 230, 255, 0.6);
+}
+
+.visor-reticle .crosshair-v {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  bottom: -14px;
+  width: 1px;
+  background: rgba(90, 230, 255, 0.6);
+}
+
+.visor-tag {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(90, 230, 255, 0.85);
 }
 
 /* HUD */
@@ -48,7 +123,7 @@ body {
   justify-content: space-between;
   align-items: flex-start;
   pointer-events: none;
-  z-index: 10;
+  z-index: 12;
   gap: 16px;
 }
 
@@ -56,7 +131,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 220px;
+  min-width: 210px;
 }
 
 .bar-group {
@@ -101,18 +176,18 @@ body {
 
 .hud-center {
   display: flex;
-  gap: 12px;
+  gap: 10px;
 }
 
 .stat-pill {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  padding: 8px 16px;
+  padding: 8px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 90px;
+  min-width: 82px;
   backdrop-filter: blur(6px);
 }
 
@@ -124,8 +199,14 @@ body {
 }
 
 .stat-pill .value {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
+}
+
+.stat-pill .value.small {
+  font-size: 15px;
+  color: var(--arc-cyan);
+  margin-top: 2px;
 }
 
 .hud-right {
@@ -174,14 +255,13 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: rgba(14, 9, 8, 0.52);
-  backdrop-filter: blur(2px);
+  background: rgba(14, 9, 8, 0.45);
   z-index: 20;
   padding: 16px;
 }
 
 .menu-overlay {
-  background: radial-gradient(circle at center, rgba(18, 11, 9, 0.25), rgba(12, 8, 7, 0.72));
+  background: radial-gradient(circle at center, rgba(18, 11, 9, 0.18), rgba(12, 8, 7, 0.65));
 }
 
 .hidden {
@@ -189,15 +269,15 @@ body {
 }
 
 .panel {
-  background: linear-gradient(160deg, rgba(24, 16, 13, 0.88), rgba(16, 10, 9, 0.9));
+  background: linear-gradient(160deg, rgba(24, 16, 13, 0.86), rgba(16, 10, 9, 0.9));
   border: 1px solid var(--panel-border);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
   border-radius: 16px;
-  padding: 28px 34px;
+  padding: 28px 32px;
   text-align: center;
-  max-width: 720px;
+  max-width: 730px;
   width: 100%;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
 }
 
 .panel.compact {
@@ -226,22 +306,21 @@ h2 {
 }
 
 .subtitle {
-  color: rgba(244, 234, 213, 0.8);
+  color: rgba(244, 234, 213, 0.82);
   font-size: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
-/* Suit Selector Grid */
 .suit-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .suit-card {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(244, 234, 213, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(244, 234, 213, 0.16);
   border-radius: 10px;
   padding: 12px 10px;
   text-align: left;
@@ -255,13 +334,13 @@ h2 {
 }
 
 .suit-card.selected {
-  background: rgba(232, 179, 75, 0.14);
+  background: rgba(232, 179, 75, 0.16);
   border-color: var(--gold);
-  box-shadow: 0 0 18px rgba(232, 179, 75, 0.22);
+  box-shadow: 0 0 18px rgba(232, 179, 75, 0.24);
 }
 
 .suit-swatch {
-  width: 26px;
+  width: 28px;
   height: 8px;
   border-radius: 999px;
   margin-bottom: 8px;
@@ -278,7 +357,7 @@ h2 {
   font-size: 11px;
   font-weight: 700;
   color: var(--gold);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .suit-desc {
@@ -341,7 +420,6 @@ kbd {
   font-weight: 800;
   letter-spacing: 0.14em;
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .btn-primary:hover {
@@ -359,10 +437,6 @@ kbd {
   font-weight: 700;
   letter-spacing: 0.12em;
   cursor: pointer;
-}
-
-.btn-secondary:hover {
-  background: rgba(244, 234, 213, 0.16);
 }
 
 .final-stats {
