@@ -28,6 +28,7 @@ addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 setupLook(THREE, renderer, scene);
+const shafts = scene.getObjectByName("volumetricShafts");
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
 
@@ -39,11 +40,24 @@ function addMesh(geo, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 addMesh(new THREE.SphereGeometry(18, 24, 24), basic(0xffd27a, { fog: false }), 0, 14, -180);
-addMesh(new THREE.PlaneGeometry(300, 400), new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.6, metalness: 0.4 }), 0, -18).rotation.x = -Math.PI / 2;
+const ground = addMesh(
+  new THREE.PlaneGeometry(300, 400),
+  new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.6, metalness: 0.4 }),
+  0,
+  -18
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
 
 const buildings = [];
 for (let i = 0; i < 42; i++) {
-  const b = makeBuilding(THREE, 5 + Math.random() * 7, 14 + Math.random() * 44, 5 + Math.random() * 7);
+  const b = makeBuilding(
+    THREE,
+    5 + Math.random() * 7,
+    14 + Math.random() * 44,
+    5 + Math.random() * 7,
+    i * 97 + 13
+  );
   b.position.set((i % 2 ? 1 : -1) * (20 + Math.random() * 42), -18, -Math.random() * 220);
   scene.add(b);
   buildings.push(b);
@@ -136,7 +150,7 @@ function begin(saved) {
   applySuit();
   score = saved?.score || 0;
   Object.assign(player, {
-    x: 0, y: 0, vy: 0, falling: false, energy: 100,
+    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
     missileRegen: 0, fireCooldown: 0, specialCooldown: 0, specialTimer: 0, empRadius: 0, invuln: 0,
@@ -291,7 +305,6 @@ function updateHud() {
   $("specialStatus").classList.toggle("ready", ready);
 }
 
-// Moves a list of objects and drops the ones the callback finishes with
 function step(list, fn) {
   for (let i = list.length - 1; i >= 0; i--) {
     if (fn(list[i])) { scene.remove(list[i].mesh); list.splice(i, 1); }
@@ -322,6 +335,8 @@ function fall(dt) {
 
 function update(dt) {
   if (state === "paused" || state === "gameover") return;
+  if (shafts) shafts.rotation.z = Math.sin(performance.now() * 0.0004) * 0.04;
+
   for (const b of buildings) {
     b.position.z += (keys.has("shift") ? 65 : 34) * dt;
     if (b.position.z > 25) b.position.z = -195;
@@ -341,18 +356,39 @@ function update(dt) {
   const dy = held("w", "arrowup") - held("s", "arrowdown");
   const boosting = keys.has("shift");
   const speed = selected.speed * (boosting ? 1.45 : 1);
-  if (boosting) player.energy = Math.max(0, player.energy - 18 * dt);
-  else if (!mouseDown) player.energy = Math.min(100, player.energy + 12 * dt);
 
-  // Low energy makes the suit sluggish, shaky and sinking
-  const power = Math.min(1, 0.3 + player.energy / 40);
-  const wobble = Math.sin(performance.now() / 180) * (1 - power) * 6;
-  player.x = clamp(player.x + (dx * speed * power + wobble) * dt, -16, 16);
-  player.y = clamp(player.y + (dy * speed * power - (1 - power) * 3) * dt, -9, 10);
+  if (boosting) player.energy = Math.max(0, player.energy - 18 * dt);
+  else if (!mouseDown) player.energy = Math.min(100, player.energy + 4.5 * dt);
+
+  const e = player.energy;
+  let power, turnRate, fumbleAmp, sinkRate, flickerChance;
+  if (e >= 80) {
+    power = 1.0; turnRate = 4.2; fumbleAmp = 0.0; sinkRate = 0.0; flickerChance = 0.0;
+  } else if (e >= 50) {
+    power = 0.85; turnRate = 2.9; fumbleAmp = 0.65; sinkRate = 0.4; flickerChance = 0.02;
+  } else if (e >= 25) {
+    power = 0.65; turnRate = 1.8; fumbleAmp = 2.1; sinkRate = 1.6; flickerChance = 0.12;
+  } else {
+    power = 0.45; turnRate = 1.1; fumbleAmp = 4.2; sinkRate = 3.2; flickerChance = 0.28;
+  }
+
+  const t = performance.now() / 1000;
+  const targetVx = dx * speed * power;
+  const targetVy = dy * speed * power - sinkRate;
+  player.vx = lerp(player.vx || 0, targetVx, Math.min(1, dt * turnRate));
+  player.vy = lerp(player.vy || 0, targetVy, Math.min(1, dt * turnRate));
+
+  const fumbleY = (Math.sin(t * 7.5) * 0.65 + Math.sin(t * 17.3) * 0.35) * fumbleAmp;
+  const fumbleX = Math.sin(t * 5.2) * fumbleAmp * 0.4;
+
+  player.x = clamp(player.x + (player.vx + fumbleX) * dt, -16, 16);
+  player.y = clamp(player.y + (player.vy + fumbleY) * dt, -9, 10);
+
   playerGroup.position.set(player.x, player.y, 0);
-  playerGroup.rotation.z = lerp(playerGroup.rotation.z, -dx * 0.45 + wobble * 0.05, dt * 10);
-  playerGroup.rotation.x = lerp(playerGroup.rotation.x, dy * 0.25, dt * 10);
+  playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, dt * 6);
+  playerGroup.rotation.x = lerp(playerGroup.rotation.x, player.vy * 0.015 + fumbleY * 0.02, dt * 6);
   rimLight.position.set(player.x, player.y + 2, 3);
+  coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.5;
 
   if (view === "3rd") {
     camera.position.x = lerp(camera.position.x, player.x * 0.72, dt * 8);
