@@ -1,1 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project: Iron Sky</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="gameCanvas"></canvas>
 
+    <!-- HUD Overlay -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="bar-group">
+          <div class="bar-label">
+            <span>HULL</span>
+            <span id="hpText">100%</span>
+          </div>
+          <div class="bar-track">
+            <div id="hpFill" class="bar-fill hp"></div>
+          </div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-label">
+            <span>ARC REACTOR</span>
+            <span id="energyText">100%</span>
+          </div>
+          <div class="bar-track">
+            <div id="energyFill" class="bar-fill energy"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="stat-pill">
+          <span class="label">WAVE</span>
+          <span id="waveText" class="value">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="label">SCORE</span>
+          <span id="scoreText" class="value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="label">BEST</span>
+          <span id="bestText" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="ability" id="missileBox">
+          <span class="key">Q</span>
+          <span class="name">MISSILES</span>
+          <span id="missileCount" class="badge">6</span>
+        </div>
+        <div class="ability" id="unibeamBox">
+          <span class="key">E / RMB</span>
+          <span class="name">UNIBEAM</span>
+          <span id="unibeamStatus" class="badge ready">RDY</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startScreen" class="overlay">
+      <div class="panel">
+        <p class="eyebrow">STARK FLIGHT SIM // MARK VII</p>
+        <h1>PROJECT: IRON SKY</h1>
+        <p class="subtitle">Defend the coastal skyline from incoming hostile waves.</p>
+
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> / <kbd>ARROWS</kbd> Flight</div>
+          <div><kbd>SHIFT</kbd> Thruster Boost</div>
+          <div><kbd>LMB</kbd> Repulsor Blast</div>
+          <div><kbd>E</kbd> / <kbd>RMB</kbd> Unibeam</div>
+          <div><kbd>Q</kbd> Homing Missiles</div>
+          <div><kbd>P</kbd> Pause &amp; Save</div>
+        </div>
+
+        <p id="highScoreBanner" class="high-score-banner hidden"></p>
+
+        <div class="btn-row">
+          <button id="continueBtn" class="btn-primary hidden">CONTINUE</button>
+          <button id="startBtn" class="btn-primary">LAUNCH</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="panel compact">
+        <p class="eyebrow">PROGRESS SAVED</p>
+        <h2>PAUSED</h2>
+        <div class="btn-row stacked">
+          <button id="resumeBtn" class="btn-primary">RESUME</button>
+          <button id="quitToMenuBtn" class="btn-secondary">SAVE &amp; EXIT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="panel compact">
+        <p class="eyebrow">ARMOR OFFLINE</p>
+        <h2>MISSION FAILED</h2>
+        <div class="final-stats">
+          <div><span>SCORE</span><strong id="finalScore">0</strong></div>
+          <div><span>BEST</span><strong id="finalBest">0</strong></div>
+          <div><span>WAVE</span><strong id="finalWave">1</strong></div>
+        </div>
+        <button id="restartBtn" class="btn-primary">REDEPLOY</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
