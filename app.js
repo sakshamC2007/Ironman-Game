@@ -1,4 +1,4 @@
-import { setupLook, makeBuilding, makeKestrel } from "./realism.js";
+import { setupLook, makeBuilding, makeIronMan } from "./realism.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -6,7 +6,7 @@ const suit = (id, name, specialName, specialType, desc, bodyColor, accentColor, 
   ({ id, name, specialName, specialType, desc, bodyColor, accentColor, coreColor, maxHp, speed, fireCooldown, specialCooldown, specialCost });
 const SUITS = [
   suit("mark1", "Forge", "Flamethrower", "flame", "Heavy prototype armor with a close-range burning flame cone.", 0x7e8287, 0xc97a3d, 0xffb84d, 130, 20, 0.16, 3.2, 25),
-  suit("mark7", "Kestrel", "Lance Beam", "lance", "Balanced teal flight suit with a piercing lance beam.", 0x2f7f86, 0x22262e, 0x9dffb0, 100, 24, 0.13, 4, 35),
+  suit("mark7", "Kestrel", "Lance Beam", "lance", "Balanced crimson-and-gold flight suit with a piercing lance beam.", 0xb92b27, 0xe8b34b, 0x5ae6ff, 100, 24, 0.13, 4, 35),
   suit("warmachine", "Bulwark", "Rotary Barrage", "barrage", "Tactical steel frame with a rapid 5-round spread volley.", 0x393e46, 0xadb5bd, 0xff6b35, 120, 22, 0.11, 3, 24),
   suit("stealth", "Nightjar", "EMP Pulse", "emp", "Agile matte armor releasing a shockwave that damages nearby foes.", 0x242c37, 0x5ae6ff, 0x7ef9ff, 90, 27, 0.12, 4.2, 28),
 ];
@@ -49,8 +49,8 @@ for (let i = 0; i < 42; i++) {
   buildings.push(b);
 }
 
-const playerGroup = makeKestrel(THREE);
-const [bodyMat, accentMat, coreMat] = [0, 1, 3].map((n) => playerGroup.children[n].material);
+const playerGroup = makeIronMan(THREE);
+const { bodyMat, accentMat, coreMat } = playerGroup.userData;
 scene.add(playerGroup);
 const beam = addMesh(new THREE.CylinderGeometry(0.55, 0.55, 80, 12), basic(0x5ae6ff, { transparent: true, opacity: 0.78 }));
 beam.rotation.x = Math.PI / 2;
@@ -76,8 +76,9 @@ function save() {
 function applySuit() {
   bodyMat.color.setHex(selected.bodyColor);
   accentMat.color.setHex(selected.accentColor);
+  coreMat.color.setHex(selected.coreColor);
   coreMat.emissive.setHex(selected.coreColor);
-  coreMat.emissiveIntensity = 2;
+  coreMat.emissiveIntensity = 2.5;
   rimLight.color.setHex(selected.coreColor);
   text("hudSuitName", selected.name.toUpperCase());
   text("hudSpecialName", selected.specialName.toUpperCase());
