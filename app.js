@@ -5,7 +5,7 @@
   const SUITS = [
     {
       id: "mark1",
-      name: "Mark I",
+      name: "Forge",
       specialName: "Flamethrower",
       desc: "Heavy prototype armor with a close-range burning flame cone.",
       bodyColor: 0x7e8287,
@@ -22,8 +22,8 @@
     },
     {
       id: "mark7",
-      name: "Mark VII",
-      specialName: "Unibeam",
+      name: "Kerstel",
+      specialName: "Lance Beam",
       desc: "Balanced crimson-gold flight suit with a piercing arc beam.",
       bodyColor: 0xb92b27,
       accentColor: 0xe8b34b,
@@ -39,7 +39,7 @@
     },
     {
       id: "warmachine",
-      name: "War Machine",
+      name: "Bulwark",
       specialName: "Rotary Barrage",
       desc: "Tactical steel frame with a rapid 5-round spread volley.",
       bodyColor: 0x393e46,
@@ -56,7 +56,7 @@
     },
     {
       id: "stealth",
-      name: "Stealth XV",
+      name: "Nightjar",
       specialName: "EMP Pulse",
       desc: "Agile matte armor releasing a shockwave that damages nearby foes.",
       bodyColor: 0x242c37,
