@@ -1,3 +1,4 @@
+import { setupLook, makeBuilding, makeKestrel } from "./realism.js";
 (() => {
   const SAVE_KEY = "iron_legion_3d_save_v1";
   const BEST_KEY = "iron_legion_3d_best_v1";
@@ -889,5 +890,30 @@
   }
 
   refreshMenuUI();
+    // Graphics upgrade
+  setupLook(THREE, renderer, scene);
+  scene.add(rimLight);
+  ground.material.color.setHex(0x2a3140);
+  sunMesh.material.fog = false;
+
+  buildings.forEach((old, i) => {
+    const { width, height, depth } = old.geometry.parameters;
+    const tower = makeBuilding(THREE, width, height, depth);
+    tower.position.set(old.position.x, -18, old.position.z);
+    scene.remove(old);
+    scene.add(tower);
+    buildings[i] = tower;
+  });
+
+  const kestrel = makeKestrel(THREE);
+  const [shell, dark, glow] = [0, 1, 3].map((n) => kestrel.children[n].material);
+  suitBodyMat.roughness = suitAccentMat.roughness = 0.3;
+  kestrel.traverse((part) => {
+    if (part.material === shell) part.material = suitBodyMat;
+    else if (part.material === dark) part.material = suitAccentMat;
+    else if (part.material === glow) part.material = suitCoreMat;
+  });
+  playerGroup.clear();
+  playerGroup.add(kestrel);
   requestAnimationFrame(loop);
 })();
