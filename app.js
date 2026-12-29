@@ -573,4 +573,321 @@
     if (selectedSuit.specialType === "flame" || selectedSuit.specialType === "unibeam") {
       player.specialTimer = 0.55;
       beamMesh.material.color.setHex(selectedSuit.specialType === "flame" ? 0xff6b35 : 0x5ae6ff);
-      beamMesh.visible =
+      beamMesh.visible = true;
+    } else if (selectedSuit.specialType === "barrage") {
+      for (let i = -2; i <= 2; i++) {
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xff9f43 })
+        );
+        mesh.position.set(player.x + i * 0.7, player.y, -2);
+        scene.add(mesh);
+        bullets.push({ mesh, vx: i * 4.5, vy: 0, vz: -100, damage: 30, radius: 1.8 });
+      }
+    } else if (selectedSuit.specialType === "emp") {
+      player.empRadius = 1.5;
+      empRing.position.set(player.x, player.y, 0);
+      empRing.visible = true;
+      for (const e of enemies) {
+        if (Math.hypot(e.mesh.position.x - player.x, e.mesh.position.y - player.y) < 18 && e.mesh.position.z > -60) {
+          e.hp -= 60;
+          spawnBurst(e.mesh.position.x, e.mesh.position.y, e.mesh.position.z, 0x5ae6ff, 6);
+        }
+      }
+    }
+  }
+
+  function fireMissiles() {
+    if (player.missiles <= 0 || enemies.length === 0) return;
+    const salvo = Math.min(2, player.missiles);
+    player.missiles -= salvo;
+    for (let i = 0; i < salvo; i++) {
+      const target = enemies[i % enemies.length];
+      const mesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.35, 1.4, 8),
+        new THREE.MeshBasicMaterial({ color: 0xe8b34b })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(player.x + (i === 0 ? -1.4 : 1.4), player.y, -1);
+      scene.add(mesh);
+      bullets.push({ mesh, vx: 0, vy: 0, vz: -75, damage: 65, radius: 2.2, homing: target });
+    }
+  }
+
+  function spawnEnemy() {
+    const roll = Math.random();
+    const type = wave >= 3 && roll > 0.85 ? "gunship" : wave >= 2 && roll > 0.65 ? "interceptor" : "drone";
+    const geo =
+      type === "gunship"
+        ? new THREE.BoxGeometry(3.2, 2.0, 2.6)
+        : type === "interceptor"
+        ? new THREE.ConeGeometry(1.3, 2.8, 6)
+        : new THREE.OctahedronGeometry(1.3);
+    const mat = new THREE.MeshStandardMaterial({
+      color: type === "gunship" ? 0x2a1414 : 0x2c323b,
+      emissive: 0xb92b27,
+      emissiveIntensity: 0.35,
+      metalness: 0.6,
+      roughness: 0.35,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((Math.random() - 0.5) * 26, (Math.random() - 0.5) * 14, -120);
+    if (type === "interceptor") mesh.rotation.x = Math.PI / 2;
+    scene.add(mesh);
+
+    enemies.push({
+      type,
+      mesh,
+      hp: type === "gunship" ? 110 + wave * 15 : 35 + wave * 6,
+      speed: type === "interceptor" ? 30 + wave * 1.5 : 18 + wave,
+      radius: type === "gunship" ? 2.6 : 1.7,
+      fireTimer: 1.5 + Math.random() * 1.5,
+      points: type === "gunship" ? 350 : type === "interceptor" ? 180 : 100,
+    });
+  }
+
+  function updateHud() {
+    hpFill.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+    hpText.textContent = `${Math.ceil(Math.max(0, player.hp))}%`;
+    energyFill.style.width = `${(player.energy / player.maxEnergy) * 100}%`;
+    energyText.textContent = `${Math.floor(player.energy)}%`;
+    waveText.textContent = wave;
+    scoreText.textContent = score.toLocaleString();
+    missileCountEl.textContent = player.missiles;
+
+    if (player.specialCooldown <= 0 && player.energy >= selectedSuit.specialCost) {
+      specialStatusEl.textContent = "RDY";
+      specialStatusEl.classList.add("ready");
+    } else {
+      specialStatusEl.textContent =
+        player.specialCooldown > 0 ? `${player.specialCooldown.toFixed(1)}s` : "LOW";
+      specialStatusEl.classList.remove("ready");
+    }
+  }
+
+  function update(dt) {
+    // Scroll skyline toward camera
+    const scrollSpeed = keys.has("shift") ? 65 : 34;
+    for (const b of buildings) {
+      b.position.z += scrollSpeed * dt;
+      if (b.position.z > 25) b.position.z = -195;
+    }
+
+    if (state === "menu") {
+      menuTime += dt;
+      playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
+      playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
+      camera.position.set(0, 1.5, 9.5);
+      camera.lookAt(0, 0.5, -10);
+      return;
+    }
+
+    if (state !== "playing") return;
+
+    // Flight movement
+    let dx = 0;
+    let dy = 0;
+    if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
+    if (keys.has("d") || keys.has("arrowright")) dx += 1;
+    if (keys.has("w") || keys.has("arrowup")) dy += 1;
+    if (keys.has("s") || keys.has("arrowdown")) dy -= 1;
+
+    const boosting = keys.has("shift") && player.energy > 4;
+    const speed = boosting ? selectedSuit.speed * 1.45 : selectedSuit.speed;
+    if (boosting && (dx !== 0 || dy !== 0)) {
+      player.energy = Math.max(0, player.energy - 18 * dt);
+    } else {
+      player.energy = Math.min(player.maxEnergy, player.energy + 16 * dt);
+    }
+
+    player.x = Math.max(-16, Math.min(16, player.x + dx * speed * dt));
+    player.y = Math.max(-9, Math.min(10, player.y + dy * speed * dt));
+
+    playerGroup.position.set(player.x, player.y, 0);
+    playerGroup.rotation.z = THREE.MathUtils.lerp(playerGroup.rotation.z, -dx * 0.45, dt * 10);
+    playerGroup.rotation.x = THREE.MathUtils.lerp(playerGroup.rotation.x, dy * 0.25, dt * 10);
+    rimLight.position.set(player.x, player.y + 2, 3);
+
+    // Camera Positioning: 3rd-Person vs 1st-Person
+    if (cameraMode === "3rd") {
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, player.x * 0.72, dt * 8);
+      camera.position.y = THREE.MathUtils.lerp(camera.position.y, player.y * 0.72 + 2.4, dt * 8);
+      camera.position.z = THREE.MathUtils.lerp(camera.position.z, boosting ? 12.2 : 10.5, dt * 6);
+      camera.lookAt(player.x * 0.9, player.y * 0.9, -40);
+    } else {
+      camera.position.set(player.x, player.y + 1.0, -0.5);
+      camera.lookAt(player.x, player.y + 1.0, -80);
+    }
+
+    // Cooldowns & continuous weapons
+    player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+    player.specialCooldown = Math.max(0, player.specialCooldown - dt);
+    player.invuln = Math.max(0, player.invuln - dt);
+
+    player.missileRegen += dt;
+    if (player.missileRegen >= 8 && player.missiles < 8) {
+      player.missiles++;
+      player.missileRegen = 0;
+    }
+
+    if (mouseDown) firePrimary();
+
+    if (player.specialTimer > 0) {
+      player.specialTimer -= dt;
+      beamMesh.position.set(player.x, player.y, -42);
+      for (const e of enemies) {
+        const dist = Math.hypot(e.mesh.position.x - player.x, e.mesh.position.y - player.y);
+        const range = selectedSuit.specialType === "flame" ? 38 : 110;
+        if (e.mesh.position.z < 0 && e.mesh.position.z > -range && dist < e.radius + 2.2) {
+          e.hp -= 160 * dt;
+        }
+      }
+      if (player.specialTimer <= 0) beamMesh.visible = false;
+    }
+
+    if (player.empRadius > 0) {
+      player.empRadius += 42 * dt;
+      empRing.scale.set(player.empRadius, player.empRadius, 1);
+      if (player.empRadius > 20) {
+        player.empRadius = 0;
+        empRing.visible = false;
+      }
+    }
+
+    // Spawn waves
+    if (enemiesToSpawn > 0) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnEnemy();
+        enemiesToSpawn--;
+        spawnTimer = Math.max(0.5, 1.4 - wave * 0.08);
+      }
+    } else if (enemies.length === 0) {
+      startWave(wave + 1, true);
+    }
+
+    // Update bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      if (b.homing && enemies.includes(b.homing)) {
+        const t = b.homing.mesh.position;
+        b.vx = (t.x - b.mesh.position.x) * 4;
+        b.vy = (t.y - b.mesh.position.y) * 4;
+      }
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+      if (b.mesh.position.z < -150) {
+        scene.remove(b.mesh);
+        bullets.splice(i, 1);
+        continue;
+      }
+      let hit = false;
+      for (const e of enemies) {
+        if (b.mesh.position.distanceTo(e.mesh.position) < b.radius + e.radius) {
+          e.hp -= b.damage;
+          spawnBurst(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, selectedSuit.coreColor, 5);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        scene.remove(b.mesh);
+        bullets.splice(i, 1);
+      }
+    }
+
+    // Update enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.hp <= 0) {
+        score += e.points;
+        saveBestScore();
+        spawnBurst(e.mesh.position.x, e.mesh.position.y, e.mesh.position.z, 0xe8b34b, 12);
+        scene.remove(e.mesh);
+        enemies.splice(i, 1);
+        continue;
+      }
+      e.mesh.position.z += e.speed * dt;
+      e.mesh.rotation.y += dt * 1.5;
+
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && e.mesh.position.z > -100 && e.mesh.position.z < -15) {
+        const bMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xff5c4d })
+        );
+        bMesh.position.copy(e.mesh.position);
+        scene.add(bMesh);
+        const dz = 55;
+        enemyBullets.push({
+          mesh: bMesh,
+          vx: (player.x - e.mesh.position.x) * 0.65,
+          vy: (player.y - e.mesh.position.y) * 0.65,
+          vz: dz,
+          damage: e.type === "gunship" ? 16 : 9,
+        });
+        e.fireTimer = e.type === "gunship" ? 1.5 : 2.2;
+      }
+
+      if (e.mesh.position.z > 6) {
+        if (Math.hypot(e.mesh.position.x - player.x, e.mesh.position.y - player.y) < e.radius + 1.8) {
+          player.hp -= 16;
+        }
+        scene.remove(e.mesh);
+        enemies.splice(i, 1);
+      }
+    }
+
+    // Update enemy bullets
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      const b = enemyBullets[i];
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+      if (b.mesh.position.z > 8) {
+        scene.remove(b.mesh);
+        enemyBullets.splice(i, 1);
+        continue;
+      }
+      if (
+        player.invuln <= 0 &&
+        b.mesh.position.distanceTo(playerGroup.position) < 2.0
+      ) {
+        player.hp -= b.damage;
+        player.invuln = 0.35;
+        spawnBurst(player.x, player.y, 0, 0xff5c4d, 6);
+        scene.remove(b.mesh);
+        enemyBullets.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.life -= dt;
+      p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+      if (p.life <= 0) {
+        scene.remove(p.mesh);
+        particles.splice(i, 1);
+      }
+    }
+
+    if (player.hp <= 0) return gameOver();
+    updateHud();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  refreshMenuUI();
+  requestAnimationFrame(loop);
+})();
