@@ -12,8 +12,8 @@ const SUITS = [
 ];
 
 const $ = (id) => document.getElementById(id);
-const show = (id, on) => $(id).classList.toggle("hidden", !on);
-const text = (id, value) => ($(id).textContent = value);
+const show = (id, on) => { const el = $(id); if (el) el.classList.toggle("hidden", !on); };
+const text = (id, value) => { const el = $(id); if (el) el.textContent = value; };
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 
 const scene = new THREE.Scene();
@@ -47,7 +47,8 @@ for (let i = 0; i < 42; i++) {
   const h = 22 + Math.random() * 36;
   const d = 6.5 + Math.random() * 7;
   const hasHole = i % 5 === 0;
-  const b = makeBuilding(THREE, w, h, d, i * 97 + 13, { hasHole });
+  const withFire = hasHole || i % 3 === 0;
+  const b = makeBuilding(THREE, w, h, d, i * 97 + 13, { hasHole, withFire });
   const laneX = (i % 2 ? 1 : -1) * (15 + Math.random() * 14);
   b.position.set(laneX, -18, -28 - Math.random() * 190);
   scene.add(b);
@@ -150,7 +151,7 @@ function begin(saved) {
   score = saved?.score || 0;
   playerGroup.scale.setScalar(1);
   Object.assign(player, {
-    x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashTimer: 0, crashTarget: null,
+    x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashReason: "", crashTimer: 0, crashTarget: null,
     shake: 0, energy: 100, regenLock: 0, shotPose: 0,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
@@ -202,6 +203,7 @@ function gameOver() {
   text("finalScore", score.toLocaleString());
   text("finalBest", best().toLocaleString());
   text("finalWave", wave);
+  if (player.crashReason) text("crashReason", player.crashReason);
 }
 
 $("continueBtn").onclick = () => begin(load());
@@ -330,6 +332,7 @@ function move(o, dt) {
 
 function triggerCrash(mode, b) {
   player.crashMode = mode;
+  player.crashReason = mode === "hole" ? "SWALLOWED BY BUILDING BREACH" : "SOLID TOWER IMPACT";
   player.crashTimer = mode === "hole" ? 0.65 : 0.85;
   player.shake = mode === "hole" ? 0.6 : 1.4;
   mouseDown = false;
@@ -352,7 +355,6 @@ function updateCrash(dt) {
   const t = player.crashTarget;
 
   if (player.crashMode === "hole") {
-    // Pulled inside the building breach hole and swallowed
     player.x = lerp(player.x, t.x, Math.min(1, dt * 10));
     player.y = lerp(player.y, t.y, Math.min(1, dt * 10));
     playerGroup.position.set(player.x, player.y, lerp(playerGroup.position.z, t.z, Math.min(1, dt * 8)));
@@ -368,7 +370,6 @@ function updateCrash(dt) {
     return;
   }
 
-  // Solid impact against facade (no hole)
   playerGroup.position.set(player.x, player.y, Math.min(t.z, playerGroup.position.z + 18 * dt));
   playerGroup.rotation.x = lerp(playerGroup.rotation.x, -0.9, Math.min(1, dt * 12));
   playerGroup.rotation.z += 3.5 * dt;
@@ -385,14 +386,16 @@ function updateCrash(dt) {
   }
 }
 
-function checkBuildingCollisions() {
+function checkBuildingCollisions(prevZMap) {
   for (const b of buildings) {
     const ud = b.userData;
-    const halfW = ud.width * 0.5 + 0.9;
-    const halfD = ud.depth * 0.5 + 1.2;
-    const dz = Math.abs(b.position.z - 0);
-    const dx = Math.abs(b.position.x - player.x);
-    if (dx > halfW || dz > halfD) continue;
+    const prevZ = prevZMap.get(b) ?? b.position.z;
+    const currZ = b.position.z;
+    const halfW = ud.width * 0.5 + 1.1;
+    const halfD = ud.depth * 0.5 + 1.4;
+    const crossedPlayerPlane = (prevZ <= halfD && currZ >= -halfD) || Math.abs(currZ) <= halfD;
+    if (!crossedPlayerPlane) continue;
+    if (Math.abs(b.position.x - player.x) > halfW) continue;
 
     if (ud.hasHole) {
       const holeWorldY = b.position.y + ud.holeCenterY;
@@ -401,7 +404,7 @@ function checkBuildingCollisions() {
         return true;
       }
     }
-    if (player.y < b.position.y + ud.height + 0.6) {
+    if (player.y < b.position.y + ud.height + 0.8) {
       triggerCrash("solid", b);
       return true;
     }
@@ -411,6 +414,7 @@ function checkBuildingCollisions() {
 
 function fall(dt) {
   player.falling = true;
+  player.crashReason = "CORE DEPLETED — FLIGHT FAILURE";
   mouseDown = false;
   player.vy -= 25 * dt;
   player.y += player.vy * dt;
@@ -432,7 +436,9 @@ function update(dt) {
   if (shafts) shafts.rotation.z = Math.sin(performance.now() * 0.0004) * 0.04;
 
   const scrollSpeed = keys.has("shift") ? 65 : 34;
+  const prevZMap = new Map();
   for (const b of buildings) {
+    prevZMap.set(b, b.position.z);
     b.position.z += scrollSpeed * dt;
     if (b.position.z > 24) b.position.z = -215;
   }
@@ -488,7 +494,7 @@ function update(dt) {
   playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, Math.min(1, dt * 7));
   playerGroup.rotation.y = lerp(playerGroup.rotation.y, usingCoreEnergy ? 0 : -dx * 0.25, Math.min(1, dt * 6));
 
-  if (checkBuildingCollisions()) return;
+  if (checkBuildingCollisions(prevZMap)) return;
 
   if (armPivots) {
     const targetEnemy = enemies.find((en) => en.mesh.position.z < 0) || null;
