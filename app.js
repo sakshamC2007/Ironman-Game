@@ -64,7 +64,7 @@ for (let i = 0; i < 42; i++) {
 }
 
 const playerGroup = makeIronMan(THREE);
-const { bodyMat, accentMat, coreMat } = playerGroup.userData;
+const { bodyMat, accentMat, coreMat, armPivots } = playerGroup.userData;
 scene.add(playerGroup);
 const beam = addMesh(new THREE.CylinderGeometry(0.55, 0.55, 80, 12), basic(0x5ae6ff, { transparent: true, opacity: 0.78 }));
 beam.rotation.x = Math.PI / 2;
@@ -143,6 +143,11 @@ function startWave(n, autoSave) {
   if (autoSave) save();
 }
 
+function resetArmPivots() {
+  if (!armPivots) return;
+  for (const p of Object.values(armPivots)) p.rotation.set(0, 0, 0);
+}
+
 function begin(saved) {
   if (saved) selected = SUITS.find((s) => s.id === saved.suitId) || selected;
   else store(() => localStorage.removeItem(SAVE_KEY));
@@ -150,7 +155,7 @@ function begin(saved) {
   applySuit();
   score = saved?.score || 0;
   Object.assign(player, {
-    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100, regenLock: 0,
+    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100, regenLock: 0, shotPose: 0,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
     missileRegen: 0, fireCooldown: 0, specialCooldown: 0, specialTimer: 0, empRadius: 0, invuln: 0,
@@ -159,7 +164,8 @@ function begin(saved) {
   state = "playing";
   ["startScreen", "pauseScreen", "gameOverScreen"].forEach((id) => show(id, false));
   show("hud", true);
-  playerGroup.rotation.set(0, 0, 0);
+  playerGroup.rotation.set(-Math.PI * 0.46, 0, 0);
+  resetArmPivots();
   setView(view);
   updateHud();
 }
@@ -176,6 +182,7 @@ function toMenu() {
   mouseDown = false;
   clearCombat();
   applySuit();
+  resetArmPivots();
   ["hud", "pauseScreen", "gameOverScreen"].forEach((id) => show(id, false));
   show("startScreen", true);
   setView(view);
@@ -242,6 +249,7 @@ function firePrimary() {
   player.fireCooldown = selected.fireCooldown;
   player.energy = Math.max(0, player.energy - 2);
   player.regenLock = Math.max(player.regenLock || 0, 1.5);
+  player.shotPose = 0.28;
   sfx.shot();
   shoot(new THREE.SphereGeometry(0.35, 8, 8), selected.coreColor, player.x, -2.5, 0, -95, 24, 1.5);
 }
@@ -325,6 +333,7 @@ function fall(dt) {
   player.vy -= 25 * dt;
   player.y += player.vy * dt;
   coreMat.emissiveIntensity = 0;
+  resetArmPivots();
   playerGroup.visible = true;
   show("fpvOverlay", false);
   playerGroup.position.set(player.x, player.y, 0);
@@ -393,9 +402,35 @@ function update(dt) {
   player.x = clamp(player.x + (player.vx + fumbleX) * dt, -16, 16);
   player.y = clamp(player.y + (player.vy + fumbleY) * dt, -9, 10);
 
+  player.shotPose = Math.max(0, (player.shotPose || 0) - dt);
+  const usingCoreEnergy = player.specialTimer > 0 || player.empRadius > 0;
+  const flightPitch = -Math.PI * 0.46 + dy * 0.22;
+  const corePitch = 0.04;
+  const targetPitch = usingCoreEnergy ? corePitch : flightPitch;
+
   playerGroup.position.set(player.x, player.y, 0);
-  playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, dt * 6);
-  playerGroup.rotation.x = lerp(playerGroup.rotation.x, player.vy * 0.015 + fumbleY * 0.02, dt * 6);
+  playerGroup.rotation.x = lerp(playerGroup.rotation.x, targetPitch, Math.min(1, dt * 10));
+  playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, Math.min(1, dt * 7));
+  playerGroup.rotation.y = lerp(playerGroup.rotation.y, usingCoreEnergy ? 0 : -dx * 0.25, Math.min(1, dt * 6));
+
+  if (armPivots) {
+    const targetEnemy = enemies.find((en) => en.mesh.position.z < 0) || null;
+    let aimPitch = -Math.PI * 0.48;
+    let aimYaw = 0;
+    if (targetEnemy) {
+      const tp = targetEnemy.mesh.position;
+      const dxE = tp.x - player.x;
+      const dyE = tp.y - player.y;
+      const dzE = Math.max(1, Math.abs(tp.z));
+      aimPitch = -Math.atan2(dzE, Math.hypot(dxE, dyE));
+      aimYaw = clamp(Math.atan2(dxE, dzE), -0.6, 0.6);
+    }
+    const raiseMix = player.shotPose > 0 ? 1 : 0;
+    armPivots.right.rotation.x = lerp(armPivots.right.rotation.x, raiseMix ? aimPitch : 0, Math.min(1, dt * 16));
+    armPivots.right.rotation.y = lerp(armPivots.right.rotation.y, raiseMix ? aimYaw : 0, Math.min(1, dt * 16));
+    armPivots.left.rotation.x = lerp(armPivots.left.rotation.x, usingCoreEnergy ? -0.35 : 0, Math.min(1, dt * 10));
+  }
+
   rimLight.position.set(player.x, player.y + 2, 3);
   coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.5;
 
@@ -523,6 +558,7 @@ function loop(now) {
 
   requestAnimationFrame(loop);
 }
+
 applySuit();
 renderCards();
 refreshMenu();
