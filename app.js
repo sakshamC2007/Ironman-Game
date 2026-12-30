@@ -1,4 +1,5 @@
-import { setupLook, makeBuilding, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js";
+import { setupLook, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js";
+import { makeRuin, makeWarzone } from "./warzone.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -27,8 +28,10 @@ addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
 setupLook(THREE, renderer, scene);
 const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
+const war = makeWarzone(THREE, scene);
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
 
@@ -42,12 +45,7 @@ function addMesh(geo, mat, x = 0, y = 0, z = 0) {
 
 const buildings = [];
 for (let i = 0; i < 42; i++) {
-  const w = 6.5 + Math.random() * 7;
-  const h = 22 + Math.random() * 36;
-  const d = 6.5 + Math.random() * 7;
-  const hasHole = i % 5 === 0;
-  const withFire = hasHole || i % 3 === 0;
-  const b = makeBuilding(THREE, w, h, d, i * 97 + 13, { hasHole, withFire });
+  const b = makeRuin(THREE, i);
   const laneX = (i % 2 ? 1 : -1) * (15 + Math.random() * 14);
   b.position.set(laneX, -18, -28 - Math.random() * 190);
   scene.add(b);
@@ -438,6 +436,7 @@ function update(dt) {
   if (state === "menu") {
     menuTime += dt;
     nyEnv.update(dt, 18, buildings);
+    war.update(dt, 18, buildings);
     playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
     playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
     camera.position.set(0, 1.5, 9.5);
@@ -447,6 +446,7 @@ function update(dt) {
 
   if (player.crashMode) {
     nyEnv.update(dt, 0, buildings);
+    war.update(dt, 0, buildings);
     return updateCrash(dt);
   }
   if (player.energy <= 0 || player.falling) return fall(dt);
@@ -459,6 +459,7 @@ function update(dt) {
     if (b.position.z > 24) b.position.z = -215;
   }
   nyEnv.update(dt, scrollSpeed, buildings);
+  war.update(dt, scrollSpeed, buildings);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   const dx = held("d", "arrowright") - held("a", "arrowleft");
