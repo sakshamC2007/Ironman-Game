@@ -40,18 +40,16 @@ function addMesh(geo, mat, x = 0, y = 0, z = 0) {
   scene.add(m);
   return m;
 }
-addMesh(new THREE.SphereGeometry(18, 24, 24), basic(0xffd27a, { fog: false }), 0, 14, -180);
 
 const buildings = [];
 for (let i = 0; i < 42; i++) {
-  const b = makeBuilding(
-    THREE,
-    5 + Math.random() * 7,
-    14 + Math.random() * 44,
-    5 + Math.random() * 7,
-    i * 97 + 13
-  );
-  b.position.set((i % 2 ? 1 : -1) * (20 + Math.random() * 42), -18, -Math.random() * 220);
+  const w = 6.5 + Math.random() * 7;
+  const h = 22 + Math.random() * 36;
+  const d = 6.5 + Math.random() * 7;
+  const hasHole = i % 5 === 0;
+  const b = makeBuilding(THREE, w, h, d, i * 97 + 13, { hasHole });
+  const laneX = (i % 2 ? 1 : -1) * (15 + Math.random() * 14);
+  b.position.set(laneX, -18, -28 - Math.random() * 190);
   scene.add(b);
   buildings.push(b);
 }
@@ -75,7 +73,7 @@ const best = () => store(() => +localStorage.getItem(BEST_KEY)) || 0;
 const load = () => store(() => JSON.parse(localStorage.getItem(SAVE_KEY)));
 const saveBest = () => { if (score > best()) store(() => localStorage.setItem(BEST_KEY, score)); };
 function save() {
-  if (player.hp <= 0 || player.falling) return;
+  if (player.hp <= 0 || player.falling || player.crashMode) return;
   saveBest();
   store(() => localStorage.setItem(SAVE_KEY, JSON.stringify({ suitId: selected.id, wave, score, hp: Math.max(10, Math.round(player.hp)), missiles: player.missiles })));
 }
@@ -150,8 +148,10 @@ function begin(saved) {
   clearCombat();
   applySuit();
   score = saved?.score || 0;
+  playerGroup.scale.setScalar(1);
   Object.assign(player, {
-    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100, regenLock: 0, shotPose: 0,
+    x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashTimer: 0, crashTarget: null,
+    shake: 0, energy: 100, regenLock: 0, shotPose: 0,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
     missileRegen: 0, fireCooldown: 0, specialCooldown: 0, specialTimer: 0, empRadius: 0, invuln: 0,
@@ -176,6 +176,7 @@ function toMenu() {
   if (state === "paused") save();
   state = "menu";
   mouseDown = false;
+  playerGroup.scale.setScalar(1);
   clearCombat();
   applySuit();
   resetArmPivots();
@@ -216,14 +217,14 @@ addEventListener("keydown", (e) => {
   if (state !== "playing" && state !== "paused") return;
   if (k === "p") togglePause();
   if (k === "v") toggleView();
-  if (state !== "playing" || player.falling) return;
+  if (state !== "playing" || player.falling || player.crashMode) return;
   if (k === "e") fireSpecial();
   if (k === "q") fireMissiles();
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => { keys.clear(); mouseDown = false; });
 renderer.domElement.addEventListener("mousedown", (e) => {
-  if (state !== "playing" || player.falling) return;
+  if (state !== "playing" || player.falling || player.crashMode) return;
   if (e.button === 0) mouseDown = true;
   if (e.button === 2) fireSpecial();
 });
@@ -296,7 +297,7 @@ function spawnEnemy() {
   const big = type === "gunship", fast = type === "interceptor";
   const geo = big ? new THREE.BoxGeometry(3.2, 2, 2.6) : fast ? new THREE.ConeGeometry(1.3, 2.8, 6) : new THREE.OctahedronGeometry(1.3);
   const mat = new THREE.MeshStandardMaterial({ color: big ? 0x2a1414 : 0x2c323b, emissive: 0xb92b27, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.35 });
-  const mesh = addMesh(geo, mat, (Math.random() - 0.5) * 26, (Math.random() - 0.5) * 14, -120);
+  const mesh = addMesh(geo, mat, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 12, -120);
   if (fast) mesh.rotation.x = Math.PI / 2;
   enemies.push({ mesh, big, hp: big ? 110 + wave * 15 : 35 + wave * 6, speed: fast ? 30 + wave * 1.5 : 18 + wave,
     radius: big ? 2.6 : 1.7, fireTimer: 1.5 + Math.random() * 1.5, points: big ? 350 : fast ? 180 : 100 });
@@ -327,6 +328,87 @@ function move(o, dt) {
   o.mesh.position.z += o.vz * dt;
 }
 
+function triggerCrash(mode, b) {
+  player.crashMode = mode;
+  player.crashTimer = mode === "hole" ? 0.65 : 0.85;
+  player.shake = mode === "hole" ? 0.6 : 1.4;
+  mouseDown = false;
+  beam.visible = false;
+  player.specialTimer = 0;
+  coreMat.emissiveIntensity = 0.2;
+  sfx.boom();
+  burst(playerGroup.position, mode === "hole" ? 0xff7b29 : 0xffb347, 18);
+  player.crashTarget = {
+    x: b.position.x,
+    y: b.userData.hasHole ? b.position.y + b.userData.holeCenterY : player.y,
+    z: b.position.z + b.userData.depth * 0.45,
+  };
+}
+
+function updateCrash(dt) {
+  player.crashTimer -= dt;
+  playerGroup.visible = true;
+  show("fpvOverlay", false);
+  const t = player.crashTarget;
+
+  if (player.crashMode === "hole") {
+    // Pulled inside the building breach hole and swallowed
+    player.x = lerp(player.x, t.x, Math.min(1, dt * 10));
+    player.y = lerp(player.y, t.y, Math.min(1, dt * 10));
+    playerGroup.position.set(player.x, player.y, lerp(playerGroup.position.z, t.z, Math.min(1, dt * 8)));
+    playerGroup.rotation.z += 9 * dt;
+    const s = Math.max(0.05, playerGroup.scale.x - dt * 1.8);
+    playerGroup.scale.setScalar(s);
+    camera.position.set(player.x * 0.5, player.y + 1.5, 11);
+    camera.lookAt(t.x, t.y, t.z);
+    if (player.crashTimer <= 0) {
+      player.hp = 0;
+      gameOver();
+    }
+    return;
+  }
+
+  // Solid impact against facade (no hole)
+  playerGroup.position.set(player.x, player.y, Math.min(t.z, playerGroup.position.z + 18 * dt));
+  playerGroup.rotation.x = lerp(playerGroup.rotation.x, -0.9, Math.min(1, dt * 12));
+  playerGroup.rotation.z += 3.5 * dt;
+  const sh = Math.max(0, player.shake) * 1.8;
+  camera.position.set(
+    player.x * 0.6 + (Math.random() - 0.5) * sh,
+    player.y + 2.2 + (Math.random() - 0.5) * sh,
+    11.5
+  );
+  camera.lookAt(playerGroup.position);
+  if (player.crashTimer <= 0) {
+    player.hp = 0;
+    gameOver();
+  }
+}
+
+function checkBuildingCollisions() {
+  for (const b of buildings) {
+    const ud = b.userData;
+    const halfW = ud.width * 0.5 + 0.9;
+    const halfD = ud.depth * 0.5 + 1.2;
+    const dz = Math.abs(b.position.z - 0);
+    const dx = Math.abs(b.position.x - player.x);
+    if (dx > halfW || dz > halfD) continue;
+
+    if (ud.hasHole) {
+      const holeWorldY = b.position.y + ud.holeCenterY;
+      if (Math.abs(player.y - holeWorldY) <= ud.holeHalfH) {
+        triggerCrash("hole", b);
+        return true;
+      }
+    }
+    if (player.y < b.position.y + ud.height + 0.6) {
+      triggerCrash("solid", b);
+      return true;
+    }
+  }
+  return false;
+}
+
 function fall(dt) {
   player.falling = true;
   mouseDown = false;
@@ -349,13 +431,12 @@ function update(dt) {
   if (state === "paused" || state === "gameover") return;
   if (shafts) shafts.rotation.z = Math.sin(performance.now() * 0.0004) * 0.04;
 
-  for (const b of buildings) {
-    b.position.z += (keys.has("shift") ? 65 : 34) * dt;
-    if (b.position.z > 25) b.position.z = -195;
-  }
-
   const scrollSpeed = keys.has("shift") ? 65 : 34;
-  nyEnv.update(dt, scrollSpeed);
+  for (const b of buildings) {
+    b.position.z += scrollSpeed * dt;
+    if (b.position.z > 24) b.position.z = -215;
+  }
+  nyEnv.update(dt, scrollSpeed, buildings);
 
   if (state === "menu") {
     menuTime += dt;
@@ -365,6 +446,8 @@ function update(dt) {
     camera.lookAt(0, 0.5, -10);
     return;
   }
+
+  if (player.crashMode) return updateCrash(dt);
   if (player.energy <= 0 || player.falling) return fall(dt);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
@@ -375,57 +458,44 @@ function update(dt) {
 
   player.regenLock = Math.max(0, (player.regenLock || 0) - dt);
   const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q");
-  if (boosting) {
-    player.energy = Math.max(0, player.energy - 18 * dt);
-  } else if (!anyActionHeld && player.regenLock <= 0) {
-    player.energy = Math.min(100, player.energy + 1.8 * dt);
-  }
+  if (boosting) player.energy = Math.max(0, player.energy - 18 * dt);
+  else if (!anyActionHeld && player.regenLock <= 0) player.energy = Math.min(100, player.energy + 1.8 * dt);
   player.energy = Number.isFinite(player.energy) ? clamp(player.energy, 0, 100) : 0;
 
   const e = player.energy;
   let power, turnRate, fumbleAmp, sinkRate, flickerChance;
-  if (e >= 80) {
-    power = 1.0; turnRate = 4.2; fumbleAmp = 0.0; sinkRate = 0.0; flickerChance = 0.0;
-  } else if (e >= 50) {
-    power = 0.85; turnRate = 2.9; fumbleAmp = 0.65; sinkRate = 0.4; flickerChance = 0.02;
-  } else if (e >= 25) {
-    power = 0.65; turnRate = 1.8; fumbleAmp = 2.1; sinkRate = 1.6; flickerChance = 0.12;
-  } else {
-    power = 0.45; turnRate = 1.1; fumbleAmp = 4.2; sinkRate = 3.2; flickerChance = 0.28;
-  }
+  if (e >= 80) { power = 1.0; turnRate = 4.2; fumbleAmp = 0.0; sinkRate = 0.0; flickerChance = 0.0; }
+  else if (e >= 50) { power = 0.85; turnRate = 2.9; fumbleAmp = 0.65; sinkRate = 0.4; flickerChance = 0.02; }
+  else if (e >= 25) { power = 0.65; turnRate = 1.8; fumbleAmp = 2.1; sinkRate = 1.6; flickerChance = 0.12; }
+  else { power = 0.45; turnRate = 1.1; fumbleAmp = 4.2; sinkRate = 3.2; flickerChance = 0.28; }
 
   const t = performance.now() / 1000;
-  const targetVx = dx * speed * power;
-  const targetVy = dy * speed * power - sinkRate;
-  player.vx = lerp(player.vx || 0, targetVx, Math.min(1, dt * turnRate));
-  player.vy = lerp(player.vy || 0, targetVy, Math.min(1, dt * turnRate));
+  player.vx = lerp(player.vx || 0, dx * speed * power, Math.min(1, dt * turnRate));
+  player.vy = lerp(player.vy || 0, dy * speed * power - sinkRate, Math.min(1, dt * turnRate));
 
   const fumbleY = (Math.sin(t * 7.5) * 0.65 + Math.sin(t * 17.3) * 0.35) * fumbleAmp;
   const fumbleX = Math.sin(t * 5.2) * fumbleAmp * 0.4;
 
-  player.x = clamp(player.x + (player.vx + fumbleX) * dt, -16, 16);
-  player.y = clamp(player.y + (player.vy + fumbleY) * dt, -9, 10);
+  player.x = clamp(player.x + (player.vx + fumbleX) * dt, -22, 22);
+  player.y = clamp(player.y + (player.vy + fumbleY) * dt, -10, 14);
 
   player.shotPose = Math.max(0, (player.shotPose || 0) - dt);
   const usingCoreEnergy = player.specialTimer > 0 || player.empRadius > 0;
-  const flightPitch = -Math.PI * 0.46 + dy * 0.22;
-  const corePitch = 0.04;
-  const targetPitch = usingCoreEnergy ? corePitch : flightPitch;
+  const targetPitch = usingCoreEnergy ? 0.04 : -Math.PI * 0.46 + dy * 0.22;
 
   playerGroup.position.set(player.x, player.y, 0);
   playerGroup.rotation.x = lerp(playerGroup.rotation.x, targetPitch, Math.min(1, dt * 10));
   playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, Math.min(1, dt * 7));
   playerGroup.rotation.y = lerp(playerGroup.rotation.y, usingCoreEnergy ? 0 : -dx * 0.25, Math.min(1, dt * 6));
 
+  if (checkBuildingCollisions()) return;
+
   if (armPivots) {
     const targetEnemy = enemies.find((en) => en.mesh.position.z < 0) || null;
-    let aimPitch = -Math.PI * 0.48;
-    let aimYaw = 0;
+    let aimPitch = -Math.PI * 0.48, aimYaw = 0;
     if (targetEnemy) {
       const tp = targetEnemy.mesh.position;
-      const dxE = tp.x - player.x;
-      const dyE = tp.y - player.y;
-      const dzE = Math.max(1, Math.abs(tp.z));
+      const dxE = tp.x - player.x, dyE = tp.y - player.y, dzE = Math.max(1, Math.abs(tp.z));
       aimPitch = -Math.atan2(dzE, Math.hypot(dxE, dyE));
       aimYaw = clamp(Math.atan2(dxE, dzE), -0.6, 0.6);
     }
@@ -461,16 +531,11 @@ function update(dt) {
     const range = isFlame ? 38 : 110;
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
-      if (!e || !e.mesh) continue;
+      if (!e?.mesh) continue;
       const p = e.mesh.position;
-      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.4) {
-        e.hp -= 160 * dt;
-      }
+      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.4) e.hp -= 160 * dt;
     }
-    if (player.specialTimer <= 0) {
-      beam.visible = false;
-      beam.scale.set(1, 1, 1);
-    }
+    if (player.specialTimer <= 0) { beam.visible = false; beam.scale.set(1, 1, 1); }
   }
   if (player.empRadius > 0) {
     player.empRadius += 42 * dt;
@@ -497,13 +562,7 @@ function update(dt) {
 
   step(enemies, (e) => {
     const p = e.mesh.position;
-    if (e.hp <= 0) {
-      score += e.points;
-      sfx.boom();
-      saveBest();
-      burst(p, 0xe8b34b, 12);
-      return true;
-    }
+    if (e.hp <= 0) { score += e.points; sfx.boom(); saveBest(); burst(p, 0xe8b34b, 12); return true; }
     p.z += e.speed * dt;
     e.mesh.rotation.y += dt * 1.5;
     e.fireTimer -= dt;
@@ -514,9 +573,7 @@ function update(dt) {
     }
     if (p.z <= 6) return false;
     if (Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 1.8) {
-      player.hp -= 16;
-      player.regenLock = Math.max(player.regenLock || 0, 2.0);
-      sfx.hit();
+      player.hp -= 16; player.regenLock = Math.max(player.regenLock || 0, 2.0); sfx.hit();
     }
     return true;
   });
@@ -524,12 +581,8 @@ function update(dt) {
   step(foeShots, (b) => {
     move(b, dt);
     if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2) {
-      player.hp -= b.damage;
-      player.regenLock = Math.max(player.regenLock || 0, 2.0);
-      sfx.hit();
-      player.invuln = 0.35;
-      burst(playerGroup.position, 0xff5c4d, 6);
-      return true;
+      player.hp -= b.damage; player.regenLock = Math.max(player.regenLock || 0, 2.0);
+      sfx.hit(); player.invuln = 0.35; burst(playerGroup.position, 0xff5c4d, 6); return true;
     }
     return b.mesh.position.z > 8;
   });
@@ -549,26 +602,10 @@ function loop(now) {
   const rawDt = (now - lastTime) / 1000;
   const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
   lastTime = now;
-
-  try {
-    update(dt);
-  } catch (err) {
-    console.error("Update error:", err);
-  }
-
-  const safeHpRatio =
-    selected && selected.maxHp > 0 ? clamp((player.hp || 0) / selected.maxHp, 0, 1) : 0;
-
-  try {
-    sfx.tick(state === "playing" && !player.falling, keys.has("shift"), safeHpRatio);
-  } catch {}
-
-  try {
-    renderer.render(scene, camera);
-  } catch (err) {
-    console.error("Render error:", err);
-  }
-
+  try { update(dt); } catch (err) { console.error("Update error:", err); }
+  const safeHpRatio = selected && selected.maxHp > 0 ? clamp((player.hp || 0) / selected.maxHp, 0, 1) : 0;
+  try { sfx.tick(state === "playing" && !player.falling && !player.crashMode, keys.has("shift"), safeHpRatio); } catch {}
+  try { renderer.render(scene, camera); } catch (err) { console.error("Render error:", err); }
   requestAnimationFrame(loop);
 }
 
