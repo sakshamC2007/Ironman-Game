@@ -28,6 +28,7 @@ addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 setupLook(THREE, renderer, scene);
+const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
 const shafts = scene.getObjectByName("volumetricShafts");
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
@@ -353,6 +354,10 @@ function update(dt) {
     b.position.z += (keys.has("shift") ? 65 : 34) * dt;
     if (b.position.z > 25) b.position.z = -195;
   }
+
+  const scrollSpeed = keys.has("shift") ? 65 : 34;
+  nyEnv.update(dt, scrollSpeed);
+
   if (state === "menu") {
     menuTime += dt;
     playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
