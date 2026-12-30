@@ -501,15 +501,28 @@ function loop(now) {
   const rawDt = (now - lastTime) / 1000;
   const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
   lastTime = now;
-  update(dt);
-  const safeHpRatio = selected.maxHp > 0 ? clamp(player.hp / selected.maxHp, 0, 1) : 0;
+
+  try {
+    update(dt);
+  } catch (err) {
+    console.error("Update error:", err);
+  }
+
+  const safeHpRatio =
+    selected && selected.maxHp > 0 ? clamp((player.hp || 0) / selected.maxHp, 0, 1) : 0;
+
   try {
     sfx.tick(state === "playing" && !player.falling, keys.has("shift"), safeHpRatio);
   } catch {}
-  renderer.render(scene, camera);
+
+  try {
+    renderer.render(scene, camera);
+  } catch (err) {
+    console.error("Render error:", err);
+  }
+
   requestAnimationFrame(loop);
 }
-
 applySuit();
 renderCards();
 refreshMenu();
