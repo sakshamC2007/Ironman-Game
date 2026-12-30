@@ -1,4 +1,4 @@
-import { setupLook, makeBuilding, makeIronMan } from "./realism.js";
+import { setupLook, makeBuilding, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -41,14 +41,6 @@ function addMesh(geo, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 addMesh(new THREE.SphereGeometry(18, 24, 24), basic(0xffd27a, { fog: false }), 0, 14, -180);
-const ground = addMesh(
-  new THREE.PlaneGeometry(300, 400),
-  new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.6, metalness: 0.4 }),
-  0,
-  -18
-);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
 
 const buildings = [];
 for (let i = 0; i < 42; i++) {
