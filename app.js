@@ -150,7 +150,7 @@ function begin(saved) {
   applySuit();
   score = saved?.score || 0;
   Object.assign(player, {
-    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100,
+    x: 0, y: 0, vx: 0, vy: 0, falling: false, energy: 100, regenLock: 0,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
     missileRegen: 0, fireCooldown: 0, specialCooldown: 0, specialTimer: 0, empRadius: 0, invuln: 0,
@@ -241,6 +241,7 @@ function firePrimary() {
   if (player.fireCooldown > 0 || player.energy <= 0) return;
   player.fireCooldown = selected.fireCooldown;
   player.energy = Math.max(0, player.energy - 2);
+  player.regenLock = Math.max(player.regenLock || 0, 1.5);
   sfx.shot();
   shoot(new THREE.SphereGeometry(0.35, 8, 8), selected.coreColor, player.x, -2.5, 0, -95, 24, 1.5);
 }
@@ -249,6 +250,7 @@ function fireSpecial() {
   if (player.specialCooldown > 0 || player.energy < selected.specialCost) return;
   player.energy -= selected.specialCost;
   player.specialCooldown = selected.specialCooldown;
+  player.regenLock = Math.max(player.regenLock || 0, 1.5);
   sfx.special();
   const type = selected.specialType;
   if (type === "flame" || type === "lance") {
@@ -272,6 +274,7 @@ function fireMissiles() {
   if (player.missiles <= 0 || !enemies.length) return;
   const salvo = Math.min(2, player.missiles);
   player.missiles -= salvo;
+  player.regenLock = Math.max(player.regenLock || 0, 1.5);
   sfx.missile();
   for (let i = 0; i < salvo; i++) {
     const m = shoot(new THREE.ConeGeometry(0.35, 1.4, 8), 0xe8b34b, player.x + (i ? 1.4 : -1.4), -1, 0, -75, 65, 2.2, enemies[i % enemies.length]);
@@ -357,8 +360,14 @@ function update(dt) {
   const boosting = keys.has("shift");
   const speed = selected.speed * (boosting ? 1.45 : 1);
 
-  if (boosting) player.energy = Math.max(0, player.energy - 18 * dt);
-  else if (!mouseDown) player.energy = Math.min(100, player.energy + 4.5 * dt);
+  player.regenLock = Math.max(0, (player.regenLock || 0) - dt);
+  const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q");
+  if (boosting) {
+    player.energy = Math.max(0, player.energy - 18 * dt);
+  } else if (!anyActionHeld && player.regenLock <= 0) {
+    player.energy = Math.min(100, player.energy + 1.8 * dt);
+  }
+  player.energy = Number.isFinite(player.energy) ? clamp(player.energy, 0, 100) : 0;
 
   const e = player.energy;
   let power, turnRate, fumbleAmp, sinkRate, flickerChance;
@@ -456,7 +465,11 @@ function update(dt) {
       e.fireTimer = e.big ? 1.5 : 2.2;
     }
     if (p.z <= 6) return false;
-    if (Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 1.8) { player.hp -= 16; sfx.hit(); }
+    if (Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 1.8) {
+      player.hp -= 16;
+      player.regenLock = Math.max(player.regenLock || 0, 2.0);
+      sfx.hit();
+    }
     return true;
   });
 
@@ -464,6 +477,7 @@ function update(dt) {
     move(b, dt);
     if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2) {
       player.hp -= b.damage;
+      player.regenLock = Math.max(player.regenLock || 0, 2.0);
       sfx.hit();
       player.invuln = 0.35;
       burst(playerGroup.position, 0xff5c4d, 6);
@@ -484,10 +498,14 @@ function update(dt) {
 }
 
 function loop(now) {
-  const dt = clamp((now - lastTime) / 1000, 0, 0.05);
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
   lastTime = now;
   update(dt);
-  sfx.tick(state === "playing" && !player.falling, keys.has("shift"), player.hp / selected.maxHp);
+  const safeHpRatio = selected.maxHp > 0 ? clamp(player.hp / selected.maxHp, 0, 1) : 0;
+  try {
+    sfx.tick(state === "playing" && !player.falling, keys.has("shift"), safeHpRatio);
+  } catch {}
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
