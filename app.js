@@ -20,7 +20,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 600);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 $("canvasHost").appendChild(renderer.domElement);
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
@@ -125,7 +125,10 @@ function refreshMenu() {
 function clearCombat() {
   for (const o of [...bullets, ...foeShots, ...enemies, ...particles]) scene.remove(o.mesh);
   bullets = []; foeShots = []; enemies = []; particles = [];
+  player.specialTimer = 0;
+  player.empRadius = 0;
   beam.visible = ring.visible = false;
+  beam.scale.set(1, 1, 1);
 }
 
 function startWave(n, autoSave) {
@@ -186,6 +189,10 @@ function toMenu() {
 function gameOver() {
   state = "gameover";
   mouseDown = false;
+  player.specialTimer = 0;
+  player.empRadius = 0;
+  beam.visible = ring.visible = false;
+  beam.scale.set(1, 1, 1);
   saveBest();
   store(() => localStorage.removeItem(SAVE_KEY));
   show("hud", false);
@@ -433,8 +440,8 @@ function update(dt) {
 
   if (view === "3rd") {
     camera.position.x = lerp(camera.position.x, player.x * 0.72, dt * 8);
-    camera.position.y = lerp(camera.position.y, player.y * 0.72 + 2.4, dt * 8);
-    camera.position.z = lerp(camera.position.z, boosting ? 12.2 : 10.5, dt * 6);
+    camera.position.y = lerp(camera.position.y, player.y * 0.72 + 2.6, dt * 8);
+    camera.position.z = lerp(camera.position.z, boosting ? 13.8 : 11.8, dt * 6);
     camera.lookAt(player.x * 0.9, player.y * 0.9, -40);
   } else {
     camera.position.set(player.x, player.y + 1, -0.5);
@@ -447,14 +454,23 @@ function update(dt) {
   if (mouseDown) firePrimary();
 
   if (player.specialTimer > 0) {
-    player.specialTimer -= dt;
-    beam.position.set(player.x, player.y, -42);
-    const range = selected.specialType === "flame" ? 38 : 110;
-    for (const e of enemies) {
+    player.specialTimer = Math.max(0, player.specialTimer - dt);
+    const isFlame = selected.specialType === "flame";
+    beam.position.set(player.x, player.y, isFlame ? -21 : -42);
+    beam.scale.set(isFlame ? 1.8 : 1, isFlame ? 1.8 : 1, isFlame ? 0.5 : 1);
+    const range = isFlame ? 38 : 110;
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (!e || !e.mesh) continue;
       const p = e.mesh.position;
-      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.2) e.hp -= 160 * dt;
+      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.4) {
+        e.hp -= 160 * dt;
+      }
     }
-    if (player.specialTimer <= 0) beam.visible = false;
+    if (player.specialTimer <= 0) {
+      beam.visible = false;
+      beam.scale.set(1, 1, 1);
+    }
   }
   if (player.empRadius > 0) {
     player.empRadius += 42 * dt;
