@@ -29,7 +29,6 @@ addEventListener("resize", () => {
 });
 setupLook(THREE, renderer, scene);
 const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
-const shafts = scene.getObjectByName("volumetricShafts");
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
 
@@ -144,6 +143,7 @@ function resetArmPivots() {
 }
 
 function begin(saved) {
+  clearTimeout(player._crashFallback);
   if (saved) selected = SUITS.find((s) => s.id === saved.suitId) || selected;
   else store(() => localStorage.removeItem(SAVE_KEY));
   clearCombat();
@@ -152,7 +152,7 @@ function begin(saved) {
   playerGroup.scale.setScalar(1);
   Object.assign(player, {
     x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashReason: "", crashTimer: 0, crashTarget: null,
-    shake: 0, energy: 100, regenLock: 0, shotPose: 0,
+    energy: 100, regenLock: 0, shotPose: 0,
     hp: saved ? clamp(saved.hp, 20, selected.maxHp) : selected.maxHp,
     missiles: saved ? clamp(saved.missiles, 2, 8) : 6,
     missileRegen: 0, fireCooldown: 0, specialCooldown: 0, specialTimer: 0, empRadius: 0, invuln: 0,
@@ -174,9 +174,11 @@ function togglePause() {
 }
 
 function toMenu() {
+  clearTimeout(player._crashFallback);
   if (state === "paused") save();
   state = "menu";
   mouseDown = false;
+  player.crashMode = null;
   playerGroup.scale.setScalar(1);
   clearCombat();
   applySuit();
@@ -189,8 +191,10 @@ function toMenu() {
 }
 
 function gameOver() {
+  clearTimeout(player._crashFallback);
   state = "gameover";
   mouseDown = false;
+  player.crashMode = null;
   player.specialTimer = 0;
   player.empRadius = 0;
   beam.visible = ring.visible = false;
@@ -331,55 +335,52 @@ function move(o, dt) {
 }
 
 function triggerCrash(mode, b) {
+  if (player.crashMode || state === "gameover") return;
   player.crashMode = mode;
   player.crashReason = mode === "hole" ? "SWALLOWED BY BUILDING BREACH" : "SOLID TOWER IMPACT";
-  player.crashTimer = mode === "hole" ? 0.65 : 0.85;
-  player.shake = mode === "hole" ? 0.6 : 1.4;
+  player.crashTimer = mode === "hole" ? 0.5 : 0.25;
+  player.vx = 0;
+  player.vy = 0;
   mouseDown = false;
   beam.visible = false;
+  ring.visible = false;
   player.specialTimer = 0;
+  player.empRadius = 0;
   coreMat.emissiveIntensity = 0.2;
   sfx.boom();
-  burst(playerGroup.position, mode === "hole" ? 0xff7b29 : 0xffb347, 18);
+  burst(playerGroup.position, mode === "hole" ? 0xff8c3b : 0xffb347, 20);
   player.crashTarget = {
     x: b.position.x,
     y: b.userData.hasHole ? b.position.y + b.userData.holeCenterY : player.y,
     z: b.position.z + b.userData.depth * 0.45,
   };
+  clearTimeout(player._crashFallback);
+  player._crashFallback = setTimeout(() => {
+    if (state === "playing" && player.crashMode) {
+      player.hp = 0;
+      gameOver();
+    }
+  }, 1200);
 }
 
 function updateCrash(dt) {
   player.crashTimer -= dt;
   playerGroup.visible = true;
   show("fpvOverlay", false);
-  const t = player.crashTarget;
 
   if (player.crashMode === "hole") {
-    player.x = lerp(player.x, t.x, Math.min(1, dt * 10));
-    player.y = lerp(player.y, t.y, Math.min(1, dt * 10));
-    playerGroup.position.set(player.x, player.y, lerp(playerGroup.position.z, t.z, Math.min(1, dt * 8)));
-    playerGroup.rotation.z += 9 * dt;
-    const s = Math.max(0.05, playerGroup.scale.x - dt * 1.8);
-    playerGroup.scale.setScalar(s);
-    camera.position.set(player.x * 0.5, player.y + 1.5, 11);
-    camera.lookAt(t.x, t.y, t.z);
-    if (player.crashTimer <= 0) {
-      player.hp = 0;
-      gameOver();
-    }
-    return;
+    const t = player.crashTarget;
+    player.x = lerp(player.x, t.x, Math.min(1, dt * 12));
+    player.y = lerp(player.y, t.y, Math.min(1, dt * 12));
+    playerGroup.position.set(player.x, player.y, lerp(playerGroup.position.z, t.z, Math.min(1, dt * 10)));
+    playerGroup.rotation.z += 10 * dt;
+    playerGroup.scale.setScalar(Math.max(0.05, playerGroup.scale.x - dt * 2.1));
+  } else {
+    playerGroup.rotation.x = lerp(playerGroup.rotation.x, -1.35, Math.min(1, dt * 20));
+    camera.position.x += (Math.random() - 0.5) * 0.7;
+    camera.position.y += (Math.random() - 0.5) * 0.7;
   }
 
-  playerGroup.position.set(player.x, player.y, Math.min(t.z, playerGroup.position.z + 18 * dt));
-  playerGroup.rotation.x = lerp(playerGroup.rotation.x, -0.9, Math.min(1, dt * 12));
-  playerGroup.rotation.z += 3.5 * dt;
-  const sh = Math.max(0, player.shake) * 1.8;
-  camera.position.set(
-    player.x * 0.6 + (Math.random() - 0.5) * sh,
-    player.y + 2.2 + (Math.random() - 0.5) * sh,
-    11.5
-  );
-  camera.lookAt(playerGroup.position);
   if (player.crashTimer <= 0) {
     player.hp = 0;
     gameOver();
@@ -433,7 +434,22 @@ function fall(dt) {
 
 function update(dt) {
   if (state === "paused" || state === "gameover") return;
-  if (shafts) shafts.rotation.z = Math.sin(performance.now() * 0.0004) * 0.04;
+
+  if (state === "menu") {
+    menuTime += dt;
+    nyEnv.update(dt, 18, buildings);
+    playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
+    playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
+    camera.position.set(0, 1.5, 9.5);
+    camera.lookAt(0, 0.5, -10);
+    return;
+  }
+
+  if (player.crashMode) {
+    nyEnv.update(dt, 0, buildings);
+    return updateCrash(dt);
+  }
+  if (player.energy <= 0 || player.falling) return fall(dt);
 
   const scrollSpeed = keys.has("shift") ? 65 : 34;
   const prevZMap = new Map();
@@ -443,18 +459,6 @@ function update(dt) {
     if (b.position.z > 24) b.position.z = -215;
   }
   nyEnv.update(dt, scrollSpeed, buildings);
-
-  if (state === "menu") {
-    menuTime += dt;
-    playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
-    playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
-    camera.position.set(0, 1.5, 9.5);
-    camera.lookAt(0, 0.5, -10);
-    return;
-  }
-
-  if (player.crashMode) return updateCrash(dt);
-  if (player.energy <= 0 || player.falling) return fall(dt);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   const dx = held("d", "arrowright") - held("a", "arrowleft");
