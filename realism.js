@@ -232,14 +232,16 @@ export function makeIronMan(THREE) {
     roughness: 0.1,
   });
 
-  const add = (geo, material, x, y, z = 0, rx = 0, ry = 0, rz = 0) => {
+  const addTo = (parent, geo, material, x, y, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, material);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
     m.castShadow = true;
-    suit.add(m);
+    parent.add(m);
     return m;
   };
+  const add = (geo, material, x, y, z = 0, rx = 0, ry = 0, rz = 0) =>
+    addTo(suit, geo, material, x, y, z, rx, ry, rz);
 
   const helm = add(new THREE.SphereGeometry(0.32, 36, 28), bodyMat, 0, 1.38, 0);
   helm.scale.set(0.92, 1.08, 1.02);
@@ -257,12 +259,20 @@ export function makeIronMan(THREE) {
   add(new THREE.CircleGeometry(0.13, 32), coreMat, 0, 0.73, -0.29, 0, Math.PI, 0);
 
   add(new THREE.CylinderGeometry(0.16, 0.2, 0.65, 20), accentMat, 0, 0.66, 0.3, 0.12);
+
+  const armPivots = {};
   for (const s of [-1, 1]) {
-    const pauldron = add(new THREE.SphereGeometry(0.28, 28, 20), bodyMat, s * 0.64, 0.82, 0);
+    // Pivot anchored at the shoulder socket so arms raise/aim cleanly
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.64, 0.82, 0);
+    suit.add(pivot);
+    armPivots[s < 0 ? 'left' : 'right'] = pivot;
+
+    const pauldron = addTo(pivot, new THREE.SphereGeometry(0.28, 28, 20), bodyMat, 0, 0, 0);
     pauldron.scale.set(1.15, 0.85, 1.0);
-    add(new THREE.CapsuleGeometry(0.12, 0.32, 10, 20), accentMat, s * 0.72, 0.46, 0, 0, 0, s * 0.15);
-    add(new THREE.CapsuleGeometry(0.13, 0.38, 10, 20), bodyMat, s * 0.78, 0.02, -0.06, 0.15, 0, s * 0.1);
-    add(new THREE.SphereGeometry(0.08, 16, 16), coreMat, s * 0.8, -0.24, -0.1);
+    addTo(pivot, new THREE.CapsuleGeometry(0.12, 0.32, 10, 20), accentMat, s * 0.08, -0.36, 0, 0, 0, s * 0.15);
+    addTo(pivot, new THREE.CapsuleGeometry(0.13, 0.38, 10, 20), bodyMat, s * 0.14, -0.8, -0.06, 0.15, 0, s * 0.1);
+    addTo(pivot, new THREE.SphereGeometry(0.08, 16, 16), coreMat, s * 0.16, -1.06, -0.1);
 
     add(new THREE.CapsuleGeometry(0.17, 0.42, 10, 20), accentMat, s * 0.24, -0.45, 0);
     add(new THREE.CapsuleGeometry(0.18, 0.48, 10, 20), bodyMat, s * 0.24, -1.06, 0.03);
@@ -271,7 +281,7 @@ export function makeIronMan(THREE) {
     add(new THREE.BoxGeometry(0.28, 0.36, 0.06), bodyMat, s * 0.24, 0.72, 0.3, 0.25, 0, s * -0.18);
   }
 
-  suit.userData = { bodyMat, accentMat, coreMat };
+  suit.userData = { bodyMat, accentMat, coreMat, armPivots };
   return suit;
 }
 
