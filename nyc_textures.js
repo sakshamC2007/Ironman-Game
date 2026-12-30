@@ -1,4 +1,4 @@
-// Procedural NYC curtain-wall & limestone facade generator (cached for static hosting).
+// Procedural NYC curtain-wall, limestone, road & fire sprite textures (static-host safe).
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -24,10 +24,11 @@ function makeCanvasTex(THREE, w, h, paint, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-let cache = null;
+let materialCache = null;
+let fireTexCache = null;
 
 export function getNYCBuildingMaterials(THREE) {
-  if (cache) return cache;
+  if (materialCache) return materialCache;
 
   const variants = [
     { seed: 11, stone: "#6f7b87", glass: "#2b3b4a", lit: "#cfe0ee", rough: 0.34, metal: 0.65 },
@@ -35,7 +36,7 @@ export function getNYCBuildingMaterials(THREE) {
     { seed: 33, stone: "#7c7770", glass: "#2d363f", lit: "#e6dccb", rough: 0.55, metal: 0.42 },
   ];
 
-  cache = variants.map((v) => {
+  materialCache = variants.map((v) => {
     const rand = mulberry32(v.seed);
     const cols = 12;
     const rows = 28;
@@ -47,7 +48,6 @@ export function getNYCBuildingMaterials(THREE) {
       const cw = 512 / cols;
       const rh = 1024 / rows;
 
-      // Diagonal glass sky reflection sheen across facade
       const sheen = g.createLinearGradient(0, 0, 512, 1024);
       sheen.addColorStop(0.0, "rgba(220,235,248,0.14)");
       sheen.addColorStop(0.45, "rgba(220,235,248,0.02)");
@@ -55,7 +55,7 @@ export function getNYCBuildingMaterials(THREE) {
       sheen.addColorStop(1.0, "rgba(18,24,30,0.22)");
 
       for (let r = 0; r < rows; r++) {
-        const floorDamaged = rand() < 0.08;
+        const floorDamaged = rand() < 0.1;
         for (let c = 0; c < cols; c++) {
           const x = c * cw + 4;
           const y = r * rh + 5;
@@ -81,10 +81,18 @@ export function getNYCBuildingMaterials(THREE) {
       const cw = 512 / cols;
       const rh = 1024 / rows;
       for (let r = 0; r < rows; r++) {
+        const fireFloor = r % 9 === 3 && rand() < 0.45;
         for (let c = 0; c < cols; c++) {
-          if (rand() < 0.11) {
+          const x = c * cw + 4;
+          const y = r * rh + 5;
+          const w = cw - 8;
+          const h = rh - 10;
+          if (fireFloor && rand() < 0.55) {
+            g.fillStyle = "#ff8529";
+            g.fillRect(x, y, w, h);
+          } else if (rand() < 0.11) {
             g.fillStyle = "#9ec2de";
-            g.fillRect(c * cw + 4, r * rh + 5, cw - 8, rh - 10);
+            g.fillRect(x, y, w, h);
           }
         }
       }
@@ -103,8 +111,8 @@ export function getNYCBuildingMaterials(THREE) {
     const side = new THREE.MeshStandardMaterial({
       map: albedo,
       emissiveMap: emissive,
-      emissive: 0x8fb5d4,
-      emissiveIntensity: 0.25,
+      emissive: 0xffa65c,
+      emissiveIntensity: 0.45,
       roughnessMap,
       roughness: v.rough,
       metalness: v.metal,
@@ -119,7 +127,7 @@ export function getNYCBuildingMaterials(THREE) {
     return [side, side, roof, roof, side, side];
   });
 
-  return cache;
+  return materialCache;
 }
 
 export function makeRoadTexture(THREE) {
@@ -137,4 +145,25 @@ export function makeRoadTexture(THREE) {
     g.fillStyle = "rgba(225,232,238,0.32)";
     for (let x = 52; x < 460; x += 28) g.fillRect(x, 240, 14, 34);
   }, 1, 14);
+}
+
+export function makeFireBillboardTexture(THREE) {
+  if (fireTexCache) return fireTexCache;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext("2d");
+
+  const grad = g.createRadialGradient(64, 78, 5, 64, 66, 58);
+  grad.addColorStop(0.0, "rgba(255, 246, 195, 0.95)");
+  grad.addColorStop(0.35, "rgba(255, 145, 35, 0.85)");
+  grad.addColorStop(0.7, "rgba(210, 55, 15, 0.45)");
+  grad.addColorStop(1.0, "rgba(40, 10, 5, 0)");
+
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+
+  fireTexCache = new THREE.CanvasTexture(c);
+  fireTexCache.colorSpace = THREE.SRGBColorSpace;
+  return fireTexCache;
 }
