@@ -1,4 +1,4 @@
-import { getNYCBuildingMaterials, makeRoadTexture } from "./nyc_textures.js";
+import { getNYCBuildingMaterials, makeRoadTexture, makeFireBillboardTexture } from "./nyc_textures.js";
 
 function canvasTexture(THREE, w, h, paint, repeatX = 1, repeatY = 1) {
   const c = document.createElement("canvas");
@@ -99,6 +99,32 @@ export function makeBuilding(THREE, width, height, depth, seed = 1, opts = {}) {
     group.userData.hasHole = false;
   }
 
+  if (opts.withFire) {
+    const fireTex = makeFireBillboardTexture(THREE);
+    const fires = [];
+    const count = hasHole ? 3 : 2;
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: fireTex,
+        color: 0xff9a3c,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      const y = hasHole
+        ? group.userData.holeCenterY + (i - 1) * 1.1
+        : height * (0.45 + i * 0.22);
+      sp.position.set((i % 2 ? 1 : -1) * (width * 0.48), y, depth * 0.42);
+      const baseScale = hasHole ? 6.5 : 5.2;
+      sp.scale.set(baseScale, baseScale * 1.25, 1);
+      group.add(sp);
+      fires.push({ sprite: sp, baseScale, phase: seed * 0.37 + i * 1.7 });
+    }
+    group.userData.fires = fires;
+  }
+
   group.userData.width = width;
   group.userData.height = height;
   group.userData.depth = depth;
@@ -142,7 +168,20 @@ export function makeBattleOfNYEnvironment(THREE, scene) {
   scene.add(envGroup);
 
   return {
-    update(dt, scrollSpeed) {
+    update(dt, scrollSpeed, buildings = []) {
+      const now = performance.now() * 0.001;
+      for (const b of buildings) {
+        const fires = b.userData?.fires;
+        if (!fires) continue;
+        for (const f of fires) {
+          const pulse = 0.82 + Math.sin(now * 9.5 + f.phase) * 0.22;
+          f.sprite.scale.set(
+            f.baseScale * pulse,
+            f.baseScale * (1.2 + Math.cos(now * 12 + f.phase) * 0.18),
+            1
+          );
+        }
+      }
       for (const m of outerBlocks) {
         m.position.z += scrollSpeed * dt;
         if (m.position.z > 30) m.position.z = -294;
