@@ -43,10 +43,13 @@ function addMesh(geo, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 
+// Keep every tower clearly outside the narrowed road corridor
 const buildings = [];
 for (let i = 0; i < 42; i++) {
   const b = makeRuin(THREE, i);
-  const laneX = (i % 2 ? 1 : -1) * (15 + Math.random() * 14);
+  const side = i % 2 === 0 ? -1 : 1;
+  const clearance = 22 + (b.userData.width || 9) * 0.5;
+  const laneX = side * (clearance + Math.random() * 14);
   b.position.set(laneX, -18, -28 - Math.random() * 190);
   scene.add(b);
   buildings.push(b);
@@ -301,7 +304,7 @@ function spawnEnemy() {
   const big = type === "gunship", fast = type === "interceptor";
   const geo = big ? new THREE.BoxGeometry(3.2, 2, 2.6) : fast ? new THREE.ConeGeometry(1.3, 2.8, 6) : new THREE.OctahedronGeometry(1.3);
   const mat = new THREE.MeshStandardMaterial({ color: big ? 0x2a1414 : 0x2c323b, emissive: 0xb92b27, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.35 });
-  const mesh = addMesh(geo, mat, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 12, -120);
+  const mesh = addMesh(geo, mat, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 12, -120);
   if (fast) mesh.rotation.x = Math.PI / 2;
   enemies.push({ mesh, big, hp: big ? 110 + wave * 15 : 35 + wave * 6, speed: fast ? 30 + wave * 1.5 : 18 + wave,
     radius: big ? 2.6 : 1.7, fireTimer: 1.5 + Math.random() * 1.5, points: big ? 350 : fast ? 180 : 100 });
@@ -446,7 +449,7 @@ function update(dt) {
 
   if (player.crashMode) {
     nyEnv.update(dt, 0, buildings);
-    war.update(dt, 0, buildings);
+    war.update(dt, 0, buildings, { x: player.x, y: player.y, z: 0 }, { x: 0, y: 0 });
     return updateCrash(dt);
   }
   if (player.energy <= 0 || player.falling) return fall(dt);
@@ -459,7 +462,6 @@ function update(dt) {
     if (b.position.z > 24) b.position.z = -215;
   }
   nyEnv.update(dt, scrollSpeed, buildings);
-  war.update(dt, scrollSpeed, buildings);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   const dx = held("d", "arrowright") - held("a", "arrowleft");
@@ -487,8 +489,21 @@ function update(dt) {
   const fumbleY = (Math.sin(t * 7.5) * 0.65 + Math.sin(t * 17.3) * 0.35) * fumbleAmp;
   const fumbleX = Math.sin(t * 5.2) * fumbleAmp * 0.4;
 
-  player.x = clamp(player.x + (player.vx + fumbleX) * dt, -22, 22);
+  player.x = clamp(player.x + (player.vx + fumbleX) * dt, -16, 16);
   player.y = clamp(player.y + (player.vy + fumbleY) * dt, -10, 14);
+
+  const heatDamageFrac = war.update(
+    dt,
+    scrollSpeed,
+    buildings,
+    { x: player.x, y: player.y, z: 0 },
+    { x: player.vx || 0, y: player.vy || 0 }
+  );
+  if (heatDamageFrac > 0) {
+    player.hp = Math.max(0, player.hp - selected.maxHp * heatDamageFrac);
+    player.regenLock = Math.max(player.regenLock || 0, 1.0);
+    if (Math.random() < 0.08) sfx.hit();
+  }
 
   player.shotPose = Math.max(0, (player.shotPose || 0) - dt);
   const usingCoreEnergy = player.specialTimer > 0 || player.empRadius > 0;
