@@ -1,4 +1,5 @@
 const rand = (a, b) => a + Math.random() * (b - a);
+import { createRunnerCoatCloth } from "./runnerCloth.js";
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const SECTORS = [
