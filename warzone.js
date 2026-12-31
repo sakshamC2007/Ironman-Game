@@ -149,7 +149,8 @@ export function makeRuin(THREE, i) {
   const w = rand(8, 12), h = rand(30, 46), d = rand(8, 12);
   const group = new THREE.Group();
   const emitters = [];
-  const burning = i % 4 < 2; // your code alternates sides, so this covers both
+  const falls = [0, 11, 20, 31].includes(i); // about 1 in 10
+  const burning = falls || i % 4 < 2; // your code alternates sides, so this covers both
   const y0 = burning ? h * rand(0.4, 0.55) : h;
   const gap = 5;
   box(THREE, group, wall, w, y0, d, 0, y0 / 2, 0);
@@ -188,26 +189,24 @@ export function makeRuin(THREE, i) {
     top.add(barrel);
   }
 
-  Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters,
-    fall: burning && i % 12 < 2 ? { pivot, top, base, h } : null });
+  let fall = null;
+  if (falls) {
+    const chunks = Array.from({ length: 36 }, (_, n) => {
+      const mesh = new THREE.Mesh(assets(THREE).box, n % 3 ? wall : n % 2 ? char : stone);
+      const size = rand(0.8, 2.6);
+      mesh.scale.set(size, size * 0.7, size);
+      mesh.visible = false;
+      group.add(mesh);
+      return { mesh, size, vx: 0, vy: 0, vz: 0 };
+    });
+    fall = { pivot, top, base, full: h, chunks, released: 0, t: 0 };
+  }
+  Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters, fall });
   return group;
 }
 
-// The broken top leans a little, then drops straight down into the street
-function topple(b) {
-  const f = b.userData.fall;
-  if (!f) return;
-  const out = -Math.sign(b.position.x), edge = (out * b.userData.width) / 2;
-  const t = Math.min(1, Math.max(0, (b.position.z + 110) / 85));
-  const drop = Math.max(0, (t - 0.3) / 0.7);
-  f.pivot.position.set(edge + out * Math.min(1, drop * 2) * b.userData.width, f.base - drop * drop * (f.h + 10), 0); // clear of its own base
-  f.top.position.x = -edge;
-  f.pivot.rotation.z = -out * (0.06 + 0.35 * Math.min(1, t * 2)); // too small to reach across
-  f.pivot.visible = t < 1; // gone once it has hit the ground
-}
-
 export function makeWarzone(THREE, scene) {
-  const { walls, char, cab, stone } = assets(THREE);
+  const { walls, char, cab, stone, tank } = assets(THREE);
   const sky = canvas(THREE, 16, 512, (g) => {
     const grad = g.createLinearGradient(0, 0, 0, 512);
     [[0, "#3f5368"], [0.3, "#76828c"], [0.48, "#d8a06a"], [0.56, "#8a7466"], [1, "#3a3836"]]
@@ -279,8 +278,8 @@ export function makeWarzone(THREE, scene) {
     m.material = walls[i % walls.length];
   });
 
-  const fire = particleSystem(THREE, scene, 3000, false, THREE.AdditiveBlending);
-  const smoke = particleSystem(THREE, scene, 800, true, THREE.NormalBlending);
+  const fire = particleSystem(THREE, scene, 5000, false, THREE.AdditiveBlending);
+  const smoke = particleSystem(THREE, scene, 1400, true, THREE.NormalBlending);
   let time = 0;
 
   function emit(owner, dt) {
@@ -302,6 +301,98 @@ export function makeWarzone(THREE, scene) {
           ember,
         });
       }
+    }
+  }
+
+  let active = null; // only one tower collapses at a time
+  function topple(b, dt) {
+    const f = b.userData.fall;
+    if (!f) return;
+    if (f.t > 0 && b.position.z < -150) { // looped round: rebuild it
+      Object.assign(f, { t: 0, released: 0 });
+      f.pivot.visible = true;
+      f.pivot.position.set(0, f.base, 0);
+      f.pivot.rotation.z = 0;
+      f.top.position.x = 0;
+      f.top.scale.y = 1;
+      f.chunks.forEach((c) => (c.mesh.visible = false));
+      b.userData.height = f.full;
+      if (active === f) active = null;
+    }
+    if (f.t === 0) {
+      if (active || b.position.z < -110 || b.position.z > -70) return;
+      active = f;
+    }
+    f.t += dt;
+    const w = b.userData.width, out = -Math.sign(b.position.x), edge = (out * w) / 2;
+    const k = Math.min(1, Math.max(0, (f.t - 0.4) / 2)); // lean first, then crumble
+    f.pivot.position.set(edge, f.base * (1 - k * k), 0); // never below the ground
+    f.top.position.x = -edge;
+    f.top.scale.y = 1 - k * 0.9;
+    f.pivot.rotation.z = -out * (0.06 + 0.3 * Math.min(1, f.t));
+    f.pivot.visible = k < 1;
+    if (k > 0) b.userData.height = f.base;
+    while (f.released < f.chunks.length * k) {
+      const c = f.chunks[f.released++];
+      c.mesh.visible = true;
+      c.mesh.position.set(edge + rand(-w, 1) * out, f.pivot.position.y + rand(0, 4), rand(-4, 4));
+      Object.assign(c, { vx: out * rand(0, 7), vy: rand(-3, 5), vz: rand(-3, 3) });
+    }
+    for (const c of f.chunks) {
+      const p = c.mesh.position, floor = c.size * 0.35;
+      if (!c.mesh.visible || (p.y <= floor && c.vy === 0)) continue;
+      c.vy -= 30 * dt;
+      p.x += c.vx * dt;
+      p.y = Math.max(floor, p.y + c.vy * dt);
+      p.z += c.vz * dt;
+      c.mesh.rotation.x += c.vz * dt;
+      c.mesh.rotation.z += c.vx * dt;
+      if (p.y === floor) c.vx = c.vy = c.vz = 0;
+    }
+    if (k > 0 && k < 1) { // dust cloud
+      smoke.spawn({ x: b.position.x + edge, y: -16, z: b.position.z + rand(-4, 4),
+        vx: out * rand(1, 8), vy: rand(0, 2), vz: rand(-4, 4), life: rand(2, 3.5) });
+    }
+    if (f.t > 4 && active === f) active = null;
+  }
+
+  // Damage on the blocks further out
+  const distant = env?.children.slice(2) || [];
+  distant.forEach((m, i) => {
+    if (i % 2) return;
+    const { width, height, depth } = m.geometry.parameters;
+    const y = rand(0, height * 0.4);
+    m.userData = { width, emitters: [
+      { x: rand(-0.3, 0.3) * width, y, z: depth / 2 },
+      { side: true, y, z: 0 },
+      { smoke: true, x: 0, y: height / 2, z: 0 },
+    ] };
+  });
+
+  // Side avenues with wrecks and trees fill the gaps
+  const leaves = new THREE.MeshStandardMaterial({ color: 0x3f5f2c, roughness: 1 });
+  for (const side of [-1, 1]) {
+    if (road) {
+      const avenue = road.clone();
+      avenue.scale.x = 0.25;
+      avenue.position.x = side * 34;
+      scene.add(avenue);
+    }
+    for (let i = 0; i < 24; i++) {
+      const thing = new THREE.Group();
+      const isCar = i % 2 === 0, onFire = i % 5 === 0;
+      if (isCar) {
+        box(THREE, thing, i % 3 ? cab : char, 2.2, 0.9, 4.4, 0, 0.8, 0);
+        box(THREE, thing, i % 3 ? cab : char, 2, 0.8, 2.2, 0, 1.6, 0.2);
+        thing.rotation.y = rand(-1, 1);
+      } else {
+        box(THREE, thing, tank, 0.5, 2.5, 0.5, 0, 1.25, 0);
+        box(THREE, thing, onFire ? char : leaves, 2.4, 2.4, 2.4, 0, 3.4, 0).rotation.set(0.4, rand(0, 3), 0.3);
+      }
+      if (onFire) thing.userData.emitters = [{ x: 0, y: isCar ? 1.6 : 3.5, z: 0 }, { smoke: true, x: 0, y: 4, z: 0 }];
+      thing.position.set(side * (isCar ? rand(30, 38) : i % 4 === 1 ? 26 : 43), -18, -i * 9);
+      scene.add(thing);
+      moving.push(thing);
     }
   }
 
@@ -344,9 +435,10 @@ export function makeWarzone(THREE, scene) {
           b.position.x = Math.sign(b.position.x || 1) * (12.5 + b.userData.width / 2);
           b.userData.placed = true;
         }
-        topple(b);
+        topple(b, dt);
         emit(b, dt);
       }
+      for (const m of distant) emit(m, dt);
       for (const car of moving) {
         car.position.z += speed * dt;
         if (car.position.z > 20) car.position.z -= 216;
@@ -365,4 +457,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v8 loaded");
+console.log("warzone NY v9 loaded");
