@@ -376,6 +376,8 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     scene.add(path);
   }
   for (let i = 0; i < 40; i++) {
+    const coat = createRunnerCoatCloth(THREE, person, shirts[i % shirts.length]);
+people.push({ person, legs, coat, run: rand(4, 8) * (i % 3 ? 1 : -1) });
     const person = new THREE.Group();
     const shirt = shirts[i % shirts.length];
     box(THREE, person, shirt, 0.6, 0.9, 0.35, 0, 1.45, 0);
