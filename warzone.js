@@ -47,7 +47,17 @@ function softDot(THREE, rough) {
       grad.addColorStop(0, `rgba(255,255,255,${rough ? 0.4 : 1})`);
       grad.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = grad;
-      g.fillRect(0, 0, 64, 64);
+      if (rough) g.fillRect(0, 0, 64, 64);
+    }
+    if (!rough) { // a narrow, pointed tongue of flame
+      g.filter = "blur(2px)";
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.moveTo(32, 2);
+      g.bezierCurveTo(38, 22, 50, 36, 45, 50);
+      g.bezierCurveTo(41, 62, 23, 62, 19, 50);
+      g.bezierCurveTo(15, 36, 28, 28, 32, 2);
+      g.fill();
     }
   });
 }
@@ -131,35 +141,66 @@ function box(THREE, group, mat, w, h, d, x, y, z) {
   return m;
 }
 
-// Setback New York tower. Every second one is on fire.
+// New York tower. Every second one is blown open, burning and about to fall.
 export function makeRuin(THREE, i) {
-  const { walls, char, tank } = assets(THREE);
+  const { walls, char, tank, stone } = assets(THREE);
   const wall = walls[i % walls.length];
-  const w = rand(8, 12), h = rand(22, 46), d = rand(8, 12);
+  const w = rand(8, 12), h = rand(30, 46), d = rand(8, 12);
   const group = new THREE.Group();
   const emitters = [];
-  box(THREE, group, wall, w, h, d, 0, h / 2, 0);
-  box(THREE, group, wall, w * 0.7, 6, d * 0.7, 0, h + 3, 0);
-  box(THREE, group, wall, w * 0.45, 4, d * 0.45, 0, h + 8, 0);
+  const burning = i % 2 === 0;
+  const y0 = burning ? h * rand(0.4, 0.55) : h;
+  const gap = 5;
+  box(THREE, group, wall, w, y0, d, 0, y0 / 2, 0);
 
-  if (i % 2) { // wooden water tank
+  // Everything above the blast hangs on a pivot so it can topple
+  const pivot = new THREE.Group(), top = new THREE.Group();
+  const base = burning ? y0 + gap : h;
+  pivot.position.set(0, base, 0);
+  pivot.add(top);
+  group.add(pivot);
+  if (burning) box(THREE, top, wall, w, h - base, d, 0, (h - base) / 2, 0);
+  box(THREE, top, wall, w * 0.7, 6, d * 0.7, 0, h - base + 3, 0);
+  box(THREE, top, wall, w * 0.45, 4, d * 0.45, 0, h - base + 8, 0);
+
+  if (burning) {
+    // Snapped columns, leftover wall and jagged brickwork around the hole
+    for (const x of [-0.45, 0.05, 0.45]) {
+      for (const z of [-0.45, 0.45]) {
+        box(THREE, group, stone, 0.5, gap, 0.5, x * w, y0 + gap / 2, z * d).rotation.z = rand(-0.12, 0.12);
+      }
+    }
+    box(THREE, group, wall, w * 0.3, gap, d * 0.3, rand(-0.2, 0.2) * w, y0 + gap / 2, -d * 0.3);
+    for (let n = 0; n < 14; n++) {
+      const size = rand(0.6, 1.8), y = n % 2 ? y0 : y0 + gap;
+      box(THREE, group, n % 3 ? wall : char, size, size, size, rand(-0.5, 0.5) * w, y, d / 2 - 0.3)
+        .rotation.set(rand(0, 1), rand(0, 1), rand(0, 1));
+    }
+    for (const z of [-0.3, 0, 0.3]) emitters.push({ side: true, y: y0 + 0.5, z: z * d });
+    for (const x of [-0.25, 0.25]) emitters.push({ x: x * w, y: y0 + 0.5, z: d / 2 });
+    emitters.push({ smoke: true, side: true, y: y0 + 3, z: 0 });
+    emitters.push({ smoke: true, x: 0, y: y0 + 3, z: d / 2 });
+  } else {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.4, 12), tank);
-    barrel.position.set(0, h + 12, 0);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1, 12), char);
-    roof.position.set(0, h + 13.7, 0);
-    group.add(barrel, roof);
-    box(THREE, group, char, 1.8, 0.8, 1.8, 0, h + 10.4, 0);
-  } else { // blasted floor with flames in the windows
-    const y = h * rand(0.45, 0.75);
-    box(THREE, group, char, w + 0.2, 3.5, d + 0.2, 0, y, 0);
-    for (const z of [-0.3, 0, 0.3]) emitters.push({ side: true, y: y - 1, z: z * d });
-    for (const x of [-0.25, 0.25]) emitters.push({ x: x * w, y: y - 1, z: d / 2 });
-    emitters.push({ smoke: true, side: true, y: y + 1.5, z: 0 });
-    emitters.push({ smoke: true, x: 0, y: y + 2, z: d / 2 });
+    barrel.position.set(0, 12, 0);
+    group.userData.tank = barrel;
+    top.add(barrel);
   }
 
-  Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters });
+  Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters,
+    fall: burning ? { pivot, top } : null });
   return group;
+}
+
+// The broken top leans, then crashes over the street as you get close
+function topple(b) {
+  const f = b.userData.fall;
+  if (!f) return;
+  const out = -Math.sign(b.position.x), edge = (out * b.userData.width) / 2;
+  const t = Math.min(1, Math.max(0, (b.position.z + 80) / 65));
+  f.pivot.position.x = edge; // hinge on the street side
+  f.top.position.x = -edge;
+  f.pivot.rotation.z = -out * (0.1 + t * t * 1.25);
 }
 
 export function makeWarzone(THREE, scene) {
@@ -300,6 +341,7 @@ export function makeWarzone(THREE, scene) {
           b.position.x = Math.sign(b.position.x || 1) * (12.5 + b.userData.width / 2);
           b.userData.placed = true;
         }
+        topple(b);
         emit(b, dt);
       }
       for (const car of moving) {
@@ -320,4 +362,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v5 loaded");
+console.log("warzone NY v6 loaded");
