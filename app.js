@@ -1,6 +1,7 @@
 import { setupLook, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js";
 import { makeRuin, makeWarzone } from "./warzone.js";
 import { createVolumetricBeam } from "./volumetric_beam.js";
+import { createSpringArmCamera } from "./spring_arm_camera.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -20,6 +21,15 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 600);
+const springArm = createSpringArmCamera(THREE, camera, {
+  stiffness: 62,
+  damping: 13.5,
+  minDistance: 4.5,
+  defaultDistance: 11.8,
+  boostDistance: 13.8,
+  clearancePadding: 1.5,
+});
+
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -245,9 +255,12 @@ function begin(saved) {
   state = "playing";
   ["startScreen", "pauseScreen", "gameOverScreen"].forEach((id) => show(id, false));
   show("hud", true);
+  playerGroup.position.set(0, 0, 0);
   playerGroup.rotation.set(-Math.PI * 0.46, 0, 0);
   resetArmPivots();
   setView(view);
+  camera.position.set(0, 2.6, 11.8);
+  springArm.reset(camera.position, playerGroup.position);
   updateHud();
 }
 
@@ -277,6 +290,8 @@ function toMenu() {
   setView(view);
   renderCards();
   refreshMenu();
+  camera.position.set(0, 1.5, 9.5);
+  springArm.reset(camera.position, new THREE.Vector3(0, 0.5, -10));
 }
 
 function gameOver() {
@@ -555,6 +570,7 @@ function fall(dt) {
   playerGroup.rotation.z += 1.5 * dt;
   camera.position.set(player.x * 0.7, player.y + 4, 12);
   camera.lookAt(playerGroup.position);
+  springArm.reset(camera.position, playerGroup.position);
   updateHud();
   if (player.y < -16) gameOver();
 }
@@ -582,10 +598,12 @@ function update(dt) {
 
   const scrollSpeed = keys.has("shift") ? 65 : 34;
   const prevZMap = new Map();
+  const nearbyObstacles = [];
   for (const b of buildings) {
     prevZMap.set(b, b.position.z);
     b.position.z += scrollSpeed * dt;
     if (b.position.z > 24) b.position.z = -215;
+    if (b.position.z > -45 && b.position.z < 18) nearbyObstacles.push(b);
   }
   nyEnv.update(dt, scrollSpeed, buildings);
 
@@ -677,14 +695,16 @@ function update(dt) {
 
   const fwd = headingForward(worldHeadingYaw);
   if (view === "3rd") {
-    const dist = boosting ? 13.8 : 11.8;
-    const desiredCam = new THREE.Vector3(
-      player.x * 0.72 - fwd.x * dist,
-      player.y * 0.72 + 2.6,
-      -fwd.z * dist
-    );
-    camera.position.lerp(desiredCam, Math.min(1, dt * 7));
-    camera.lookAt(player.x * 0.9 + fwd.x * 40, player.y * 0.9, fwd.z * 40);
+    springArm.update({
+      dt,
+      playerPos: { x: player.x, y: player.y, z: 0 },
+      forward: fwd,
+      yaw: worldHeadingYaw,
+      boosting,
+      fumbleX,
+      fumbleY,
+      obstacles: nearbyObstacles,
+    });
   } else {
     camera.position.set(player.x, player.y + 1, -0.5);
     camera.lookAt(player.x + fwd.x * 80, player.y + 1, fwd.z * 80);
