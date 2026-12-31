@@ -2,6 +2,8 @@ import { setupLook, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js"
 import { makeRuin, makeWarzone } from "./warzone.js";
 import { createVolumetricBeam } from "./volumetric_beam.js";
 import { createSpringArmCamera } from "./spring_arm_camera.js";
+import { createChitauriEnemy, pickWaveEnemyKind } from "./chitauri.js";
+import { syncWaveAllies, createShieldProjectile, createHammerStrike } from "./allies.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -76,7 +78,8 @@ ring.visible = false;
 
 let selected = SUITS[0], state = "menu", view = "3rd";
 let lastTime = performance.now(), menuTime = 0, score = 0, wave = 1, toSpawn = 0, spawnTimer = 0, mouseDown = false;
-let bullets = [], foeShots = [], enemies = [], particles = [];
+let bullets = [], foeShots = [], enemies = [], particles = [], allies = [], allyShots = [];
+let hammerStrike = null, thorTriggeredWave = 0;
 const player = {};
 const keys = new Set();
 const worldHeadingYaw = 0;
@@ -134,8 +137,11 @@ function refreshMenu() {
 }
 
 function clearCombat() {
-  for (const o of [...bullets, ...foeShots, ...enemies, ...particles]) scene.remove(o.mesh);
-  bullets = []; foeShots = []; enemies = []; particles = [];
+  for (const o of [...bullets, ...foeShots, ...enemies, ...particles, ...allies, ...allyShots]) scene.remove(o.mesh);
+  if (hammerStrike?.mesh) scene.remove(hammerStrike.mesh);
+  bullets = []; foeShots = []; enemies = []; particles = []; allies = []; allyShots = [];
+  hammerStrike = null;
+  thorTriggeredWave = 0;
   player.specialTimer = 0;
   player.empRadius = 0;
   volBeam.setVisible(false);
@@ -147,6 +153,7 @@ function startWave(n, autoSave) {
   toSpawn = 5 + n * 3;
   spawnTimer = 0.5;
   player.missiles = Math.min(8, player.missiles + 2);
+  syncWaveAllies(THREE, scene, allies, wave, buildings);
   if (autoSave) save();
 }
 
@@ -209,7 +216,6 @@ function toMenu() {
 }
 
 function gameOver() {
-  console.log("Game over, health:", player.hp, new Error().stack);
   clearTimeout(player._crashFallback);
   state = "gameover";
   mouseDown = false;
@@ -325,18 +331,9 @@ function fireMissiles() {
 }
 
 function spawnEnemy() {
-  const roll = Math.random();
-  const type = wave >= 3 && roll > 0.85 ? "gunship" : wave >= 2 && roll > 0.65 ? "interceptor" : "drone";
-  const big = type === "gunship", fast = type === "interceptor";
-  const geo = big ? new THREE.BoxGeometry(3.2, 2, 2.6) : fast ? new THREE.ConeGeometry(1.3, 2.8, 6) : new THREE.OctahedronGeometry(1.3);
-  const mat = new THREE.MeshStandardMaterial({ color: big ? 0x2a1414 : 0x2c323b, emissive: 0xb92b27, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.35 });
+  const kind = pickWaveEnemyKind(wave);
   const fwd = headingForward(worldHeadingYaw);
-  const spawnX = (Math.random() - 0.5) * 20 - fwd.x * 120;
-  const spawnZ = -fwd.z * 120;
-  const mesh = addMesh(geo, mat, spawnX, (Math.random() - 0.5) * 12, spawnZ);
-  if (fast) mesh.rotation.x = Math.PI / 2;
-  enemies.push({ mesh, big, hp: big ? 110 + wave * 15 : 35 + wave * 6, speed: fast ? 30 + wave * 1.5 : 18 + wave,
-    radius: big ? 2.6 : 1.7, fireTimer: 1.5 + Math.random() * 1.5, points: big ? 350 : fast ? 180 : 100 });
+  enemies.push(createChitauriEnemy(THREE, scene, kind, { wave, forward: fwd, buildings, playerY: player.y }));
 }
 
 function updateHud() {
@@ -371,13 +368,9 @@ function triggerCrash(mode, b) {
   player.crashMode = mode;
   player.crashReason = mode === "hole" ? "SWALLOWED BY BUILDING BREACH" : "SOLID TOWER IMPACT";
   player.crashTimer = mode === "hole" ? 0.5 : 0.25;
-  player.vx = 0;
-  player.vy = 0;
-  mouseDown = false;
-  volBeam.setVisible(false);
-  ring.visible = false;
-  player.specialTimer = 0;
-  player.empRadius = 0;
+  player.vx = 0; player.vy = 0; mouseDown = false;
+  volBeam.setVisible(false); ring.visible = false;
+  player.specialTimer = 0; player.empRadius = 0;
   coreMat.emissiveIntensity = 0.2;
   sfx.boom();
   burst(playerGroup.position, mode === "hole" ? 0xff8c3b : 0xffb347, 20);
@@ -388,10 +381,7 @@ function triggerCrash(mode, b) {
   };
   clearTimeout(player._crashFallback);
   player._crashFallback = setTimeout(() => {
-    if (state === "playing" && player.crashMode) {
-      player.hp = 0;
-      gameOver();
-    }
+    if (state === "playing" && player.crashMode) { player.hp = 0; gameOver(); }
   }, 1200);
 }
 
@@ -399,7 +389,6 @@ function updateCrash(dt) {
   player.crashTimer -= dt;
   playerGroup.visible = true;
   show("fpvOverlay", false);
-
   if (player.crashMode === "hole") {
     const t = player.crashTarget;
     player.x = lerp(player.x, t.x, Math.min(1, dt * 12));
@@ -412,11 +401,7 @@ function updateCrash(dt) {
     camera.position.x += (Math.random() - 0.5) * 0.7;
     camera.position.y += (Math.random() - 0.5) * 0.7;
   }
-
-  if (player.crashTimer <= 0) {
-    player.hp = 0;
-    gameOver();
-  }
+  if (player.crashTimer <= 0) { player.hp = 0; gameOver(); }
 }
 
 function checkBuildingCollisions(prevZMap) {
@@ -429,20 +414,13 @@ function checkBuildingCollisions(prevZMap) {
     const crossedPlayerPlane = (prevZ <= halfD && currZ >= -halfD) || Math.abs(currZ) <= halfD;
     if (!crossedPlayerPlane) continue;
     if (Math.abs(b.position.x - player.x) > halfW) continue;
-
     if (ud.hasHole) {
       const holeWorldY = b.position.y + ud.holeCenterY;
-      if (Math.abs(player.y - holeWorldY) <= ud.holeHalfH) {
-        triggerCrash("hole", b);
-        return true;
-      }
+      if (Math.abs(player.y - holeWorldY) <= ud.holeHalfH) { triggerCrash("hole", b); return true; }
     }
     if (player.y < b.position.y + ud.height + 0.8) {
       if (player.invuln <= 0) {
-        player.hp -= selected.maxHp * 0.15;
-        player.invuln = 1;
-        sfx.hit();
-        burst(playerGroup.position, 0xffb347, 10);
+        player.hp -= selected.maxHp * 0.15; player.invuln = 1; sfx.hit(); burst(playerGroup.position, 0xffb347, 10);
       }
       player.x = b.position.x - Math.sign(b.position.x) * (halfW + 0.3);
       player.vx = 0;
@@ -548,13 +526,7 @@ function update(dt) {
   player.x = clamp(player.x + (player.vx + fumbleX) * dt, -16, 16);
   player.y = clamp(player.y + (player.vy + fumbleY) * dt, -10, 14);
 
-  const heatDamageFrac = war.update(
-    dt,
-    scrollSpeed,
-    buildings,
-    { x: player.x, y: player.y, z: 0 },
-    { x: player.vx || 0, y: player.vy || 0 }
-  );
+  const heatDamageFrac = war.update(dt, scrollSpeed, buildings, { x: player.x, y: player.y, z: 0 }, { x: player.vx || 0, y: player.vy || 0 });
   if (heatDamageFrac > 0) {
     const floor = Math.min(player.hp, selected.maxHp * 0.1);
     player.hp = Math.max(floor, player.hp - selected.maxHp * heatDamageFrac);
@@ -575,7 +547,7 @@ function update(dt) {
   if (checkBuildingCollisions(prevZMap)) return;
 
   if (armPivots) {
-    const targetEnemy = enemies.find((en) => en.mesh.position.z < 0) || null;
+    const targetEnemy = enemies.find((en) => !en.falling && en.mesh.position.z < 0) || null;
     let aimPitch = -Math.PI * 0.48, aimYaw = 0;
     if (targetEnemy) {
       const tp = targetEnemy.mesh.position;
@@ -595,16 +567,7 @@ function update(dt) {
 
   const fwd = headingForward(worldHeadingYaw);
   if (view === "3rd") {
-    springArm.update({
-      dt,
-      playerPos: { x: player.x, y: player.y, z: 0 },
-      forward: fwd,
-      yaw: worldHeadingYaw,
-      boosting,
-      fumbleX,
-      fumbleY,
-      obstacles: nearbyObstacles,
-    });
+    springArm.update({ dt, playerPos: { x: player.x, y: player.y, z: 0 }, forward: fwd, yaw: worldHeadingYaw, boosting, fumbleX, fumbleY, obstacles: nearbyObstacles });
   } else {
     camera.position.set(player.x, player.y + 1, -0.5);
     camera.lookAt(player.x + fwd.x * 80, player.y + 1, fwd.z * 80);
@@ -618,25 +581,14 @@ function update(dt) {
   if (player.specialTimer > 0) {
     player.specialTimer = Math.max(0, player.specialTimer - dt);
     const isFlame = selected.specialType === "flame";
-    const origin = new THREE.Vector3(
-      player.x + fwd.x * 1.6,
-      player.y + (view === "1st" ? 0.55 : 0.1),
-      fwd.z * 1.6
-    );
-    volBeam.update({
-      origin,
-      yaw: worldHeadingYaw,
-      length: isFlame ? 38 : 105,
-      width: isFlame ? 3.2 : 1.35,
-      dt,
-      time: performance.now() / 1000,
-    });
+    const origin = new THREE.Vector3(player.x + fwd.x * 1.6, player.y + (view === "1st" ? 0.55 : 0.1), fwd.z * 1.6);
+    volBeam.update({ origin, yaw: worldHeadingYaw, length: isFlame ? 38 : 105, width: isFlame ? 3.2 : 1.35, dt, time: t });
     const range = isFlame ? 38 : 110;
     for (let i = enemies.length - 1; i >= 0; i--) {
-      const e = enemies[i];
-      if (!e?.mesh) continue;
-      const p = e.mesh.position;
-      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.4) e.hp -= 160 * dt;
+      const en = enemies[i];
+      if (!en?.mesh || en.falling) continue;
+      const p = en.mesh.position;
+      if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < en.radius + 2.4) en.hp -= 160 * dt;
     }
     if (player.specialTimer <= 0) volBeam.setVisible(false);
   }
@@ -646,73 +598,112 @@ function update(dt) {
     if (player.empRadius > 20) { player.empRadius = 0; ring.visible = false; }
   }
 
-  if (toSpawn > 0) {
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) { spawnEnemy(); toSpawn--; spawnTimer = Math.max(0.5, 1.4 - wave * 0.08); }
-  } else if (!enemies.length) startWave(wave + 1, true);
-
-  step(bullets, (b) => {
-    if (b.homing && enemies.includes(b.homing)) {
-      const t = b.homing.mesh.position;
-      b.vx = (t.x - b.mesh.position.x) * 4;
-      b.vy = (t.y - b.mesh.position.y) * 4;
+  if (wave >= 7 && thorTriggeredWave !== wave && enemies.length > 0 && !hammerStrike) {
+    thorTriggeredWave = wave;
+    const activeTargets = enemies.filter((en) => en.hp > 0 && !en.falling);
+    if (activeTargets.length) {
+      hammerStrike = createHammerStrike(THREE, scene, activeTargets);
+      sfx.special();
     }
-    move(b, dt);
-    const target = enemies.find((e) => b.mesh.position.distanceTo(e.mesh.position) < b.radius + e.radius);
-    if (target) { target.hp -= b.damage; burst(b.mesh.position, selected.coreColor, 5); }
-    return target || b.mesh.position.z < -150;
-  });
+  }
 
-  step(enemies, (e) => {
-    const p = e.mesh.position;
-    if (e.hp <= 0) { score += e.points; sfx.boom(); saveBest(); burst(p, 0xe8b34b, 12); return true; }
-    p.z += e.speed * dt;
-    e.mesh.rotation.y += dt * 1.5;
-    e.fireTimer -= dt;
-    if (e.fireTimer <= 0 && p.z > -100 && p.z < -15) {
-      const mesh = addMesh(new THREE.SphereGeometry(0.45, 6, 6), basic(0xff5c4d), p.x, p.y, p.z);
-      foeShots.push({ mesh, vx: (player.x - p.x) * 0.65, vy: (player.y - p.y) * 0.65, vz: 55, damage: e.big ? 16 : 9 });
-      e.fireTimer = e.big ? 1.5 : 2.2;
+  let thorSuppressAllies = false;
+  if (hammerStrike) {
+    thorSuppressAllies = true;
+    const hs = hammerStrike;
+    if (!hs.vanishing) {
+      const a = hs.waypoints[hs.hopIndex];
+      const b = hs.waypoints[hs.hopIndex + 1];
+      if (a && b) {
+        hs.hopProgress += dt / hs.hopDuration;
+        const tHop = Math.min(1, hs.hopProgress);
+        hs.mesh.position.lerpVectors(a, b, tHop);
+        hs.mesh.position.y += Math.sin(tHop * Math.PI) * 5.5;
+        hs.mesh.rotation.z += dt * 26;
+        const target = hs.targets[hs.hopIndex];
+        if (tHop >= 0.5 && target && !hs.appliedHits.has(target)) {
+          hs.appliedHits.add(target);
+          target.hp = 0;
+          burst(target.mesh.position, 0x5ae6ff, 14);
+          sfx.boom();
+        }
+        if (tHop >= 1) {
+          hs.hopProgress = 0;
+          hs.hopIndex++;
+          if (hs.hopIndex >= hs.targets.length) hs.vanishing = true;
+        }
+      } else {
+        hs.vanishing = true;
+      }
+    } else {
+      hs.fade -= dt * 2.4;
+      hs.mesh.position.y += dt * 55;
+      hs.mesh.scale.setScalar(Math.max(0.01, hs.fade));
+      if (hs.fade <= 0) {
+        scene.remove(hs.mesh);
+        hammerStrike = null;
+      }
     }
-    if (p.z <= 6) return false;
-    if (Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 1.8) {
-      player.hp -= 16; player.regenLock = Math.max(player.regenLock || 0, 2.0); sfx.hit();
+  }
+
+  for (let i = allies.length - 1; i >= 0; i--) {
+    const a = allies[i];
+    if (a.kind === "hulk") {
+      if (a.jumpT >= 1) {
+        a.leapCooldown -= dt;
+        if (a.leapCooldown <= 0) {
+          const candidates = buildings.filter((b) => b.position.z > -110 && b.position.z < 12);
+          const nextB = candidates[Math.floor(Math.random() * candidates.length)] || a.anchor;
+          if (nextB) {
+            a.fromPos.copy(a.mesh.position);
+            a.toPos.set(nextB.position.x, Math.min(10, (nextB.userData?.height || 26) * 0.22 - 7), nextB.position.z);
+            a.jumpT = 0;
+            a.leapCooldown = 1.4;
+          }
+        }
+      } else {
+        a.jumpT = Math.min(1, a.jumpT + dt * 1.45);
+        a.mesh.position.lerpVectors(a.fromPos, a.toPos, a.jumpT);
+        a.mesh.position.y += Math.sin(a.jumpT * Math.PI) * 14;
+        if (a.jumpT >= 1) {
+          burst(a.mesh.position, 0x7be06b, 10);
+          for (const en of enemies) {
+            if (en.hp > 0 && !en.falling && en.mesh.position.distanceTo(a.mesh.position) < 26) en.hp -= 120;
+          }
+        }
+      }
+      continue;
     }
-    return true;
-  });
+    if (thorSuppressAllies) continue;
 
-  step(foeShots, (b) => {
-    move(b, dt);
-    if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2) {
-      player.hp -= b.damage; player.regenLock = Math.max(player.regenLock || 0, 2.0);
-      sfx.hit(); player.invuln = 0.35; burst(playerGroup.position, 0xff5c4d, 6); return true;
-    }
-    return b.mesh.position.z > 8;
-  });
-
-  step(particles, (p) => {
-    p.mesh.position.addScaledVector(p.v, dt);
-    p.life -= dt;
-    p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
-    return p.life <= 0;
-  });
-
-  if (player.hp <= 0) return gameOver();
-  updateHud();
-}
-
-function loop(now) {
-  const rawDt = (now - lastTime) / 1000;
-  const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
-  lastTime = now;
-  try { update(dt); } catch (err) { console.error("Update error:", err); }
-  const safeHpRatio = selected && selected.maxHp > 0 ? clamp((player.hp || 0) / selected.maxHp, 0, 1) : 0;
-  try { sfx.tick(state === "playing" && !player.falling && !player.crashMode, keys.has("shift"), safeHpRatio); } catch {}
-  try { renderer.render(scene, camera); } catch (err) { console.error("Render error:", err); }
-  requestAnimationFrame(loop);
-}
-
-applySuit();
-renderCards();
-refreshMenu();
-requestAnimationFrame(loop);
+    if (a.kind === "hawkeye") {
+      const anchor = buildings.find((b) => b.position.z > -95 && b.position.z < 6) || a.anchor;
+      if (anchor) {
+        a.mesh.position.set(
+          anchor.position.x + Math.sin(t * 3.4 + a.phase) * ((anchor.userData?.width || 9) * 0.35),
+          Math.min(11, (anchor.userData?.height || 26) * 0.25 - 6),
+          anchor.position.z
+        );
+      }
+      a.cooldown -= dt;
+      const target = enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -8);
+      if (target && a.cooldown <= 0) {
+        a.cooldown = 1.35;
+        const bShot = shoot(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), 0x5ae6ff, a.mesh.position.x, a.mesh.position.z, 0, 0, 36, 1.5);
+        const bObj = bullets[bullets.length - 1];
+        bObj.mesh.position.y = a.mesh.position.y + 1.4;
+        const dir = new THREE.Vector3().subVectors(target.mesh.position, bObj.mesh.position).normalize();
+        bObj.vx = dir.x * 95; bObj.vy = dir.y * 95; bObj.vz = dir.z * 95;
+        bShot.lookAt(target.mesh.position);
+        bShot.rotateX(Math.PI / 2);
+      }
+    } else if (a.kind === "cap") {
+      const target =
+        enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
+        enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
+      if (target) a.laneX += (clamp(target.mesh.position.x, -9, 9) - a.laneX) * Math.min(1, dt * 2.2);
+      a.mesh.position.set(a.laneX, -17.9 + Math.abs(Math.sin(t * 9 + a.phase)) * 0.35, -34);
+      a.cooldown -= dt;
+      if (target && a.cooldown <= 0) {
+        a.cooldown = 2.8;
+        allyShots.push(createShieldProjectile(THREE, scene, a.mesh.position.clone().add(new THREE.Vector3(0, 1.
