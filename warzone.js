@@ -1,6 +1,12 @@
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
+const SECTORS = [
+  { id: "avengers", route: "forward", label: "AVENGERS TWR", fog: 0x6f7f8c, skyTop: "#2f4459", skyMid: "#94a6b3", sun: 0xdbeeff, tint: 0x5ae6ff },
+  { id: "empire",   route: "left",    label: "EMPIRE AVE",   fog: 0xa58a72, skyTop: "#3f5368", skyMid: "#d8a06a", sun: 0xffe4b5, tint: 0xe8b34b },
+  { id: "downtown", route: "right",   label: "DOWNTOWN BRG", fog: 0x4b5c63, skyTop: "#1f2e3a", skyMid: "#6d8a96", sun: 0xb7d5e5, tint: 0x7ef9ff },
+];
+
 function canvas(THREE, w, h, paint) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -9,6 +15,18 @@ function canvas(THREE, w, h, paint) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+function makeSkyTexture(THREE, topHex, midHex) {
+  const sky = canvas(THREE, 16, 512, (g) => {
+    const grad = g.createLinearGradient(0, 0, 0, 512);
+    [[0, topHex], [0.3, "#76828c"], [0.48, midHex], [0.56, "#6a5f58"], [1, "#2f2e2d"]]
+      .forEach(([stop, color]) => grad.addColorStop(stop, color));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 16, 512);
+  });
+  sky.mapping = THREE.EquirectangularReflectionMapping;
+  return sky;
 }
 
 // Stone or brick wall with tall, framed windows and ledges
@@ -243,11 +261,11 @@ export function makeRuin(THREE, i) {
   return group;
 }
 
-// Build the 3 landmark skylines (4-5 buildings each)
+// 3 distinct NYC landmark skylines (4-5 buildings each)
 function buildSkylines(THREE, scene) {
   const { walls, stone, glass, beacon } = assets(THREE);
 
-  // 1. Avengers Tower set (default forward)
+  // 1. Avengers Tower set
   const avengers = new THREE.Group();
   let y = 0;
   for (const [w, h, mat] of [[24, 52, glass], [18, 36, glass], [12, 26, stone], [4.5, 28, stone]]) {
@@ -264,7 +282,7 @@ function buildSkylines(THREE, scene) {
   avengers.position.set(0, -18, -255);
   scene.add(avengers);
 
-  // 2. Empire State & Midtown set (left turn)
+  // 2. Empire State & Midtown set
   const empire = new THREE.Group();
   y = 0;
   for (const [w, h] of [[30, 44], [22, 32], [15, 24], [8, 16], [1.4, 28]]) {
@@ -278,7 +296,7 @@ function buildSkylines(THREE, scene) {
   empire.visible = false;
   scene.add(empire);
 
-  // 3. Downtown / Financial & Bridge set (right turn)
+  // 3. Downtown / Financial & Bridge set
   const downtown = new THREE.Group();
   for (const [x, h] of [[-16, 98], [16, 94]]) {
     box(THREE, downtown, glass, 16, h, 16, x, h / 2, 0);
@@ -296,32 +314,40 @@ function buildSkylines(THREE, scene) {
   return { forward: avengers, left: empire, right: downtown };
 }
 
-export function makeWarzone(THREE, scene) {
+export function makeWarzone(THREE, scene, sunLight = null) {
   const { walls, char, cab, stone } = assets(THREE);
-  const sky = canvas(THREE, 16, 512, (g) => {
-    const grad = g.createLinearGradient(0, 0, 0, 512);
-    [[0, "#3f5368"], [0.3, "#76828c"], [0.48, "#d8a06a"], [0.56, "#8a7466"], [1, "#3a3836"]]
-      .forEach(([stop, color]) => grad.addColorStop(stop, color));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 16, 512);
-  });
-  sky.mapping = THREE.EquirectangularReflectionMapping;
-  scene.background = sky;
-  scene.fog = new THREE.FogExp2(0xa58a72, 0.0045);
+  const skyTextures = SECTORS.map((s) => makeSkyTexture(THREE, s.skyTop, s.skyMid));
+  scene.background = skyTextures[0];
+  scene.fog = new THREE.FogExp2(SECTORS[0].fog, 0.0045);
 
   const skylines = buildSkylines(THREE, scene);
-  let activeRoute = "forward";
 
-  // Temple Run junction state
+  let sectorIndex = 0;
+  let headingYaw = 0;
+  let targetYaw = 0;
+  let deltaYaw = 0;
+  let turnBlend = 0;
+  let turnDir = 0;
+
   const junction = {
     distance: 0,
     interval: 420,
     active: false,
     timer: 0,
     cooldown: 0,
-    turnAnim: 0,
-    turnDir: 0,
   };
+
+  function applySectorTheme(idx) {
+    sectorIndex = ((idx % SECTORS.length) + SECTORS.length) % SECTORS.length;
+    const s = SECTORS[sectorIndex];
+    scene.background = skyTextures[sectorIndex];
+    scene.fog.color.setHex(s.fog);
+    if (sunLight?.color) sunLight.color.setHex(s.sun);
+    for (const [key, group] of Object.entries(skylines)) {
+      group.visible = key === s.route;
+    }
+  }
+  applySectorTheme(0);
 
   const moving = [];
   for (let i = 0; i < 24; i++) {
@@ -394,48 +420,6 @@ export function makeWarzone(THREE, scene) {
         });
       }
     }
-  }
-
-  let active = null;
-  function topple(b, dt) {
-    const f = b.userData.fall;
-    if (!f) return;
-    if (f.t > 0 && b.position.z < -150) {
-      Object.assign(f, { t: 0, released: 0 });
-      f.pivot.visible = true;
-      f.pivot.position.set(0, f.base, 0);
-      f.pivot.rotation.z = 0;
-      f.top.position.x = 0;
-      f.top.scale.y = 1;
-      f.chunks.forEach((c) => (c.mesh.visible = false));
-      b.userData.height = f.full;
-      if (active === f) active = null;
-    }
-    if (f.t === 0) {
-      if (active || b.position.z < -110 || b.position.z > -70) return;
-      active = f;
-    }
-    f.t += dt;
-    const w = b.userData.width, out = -Math.sign(b.position.x), edge = (out * w) / 2;
-    const tip = Math.min(1, f.t / 1.4), drop = Math.min(1, Math.max(0, (f.t - 1.4) / 0.8));
-    f.pivot.position.set(edge, f.base * (1 - drop * drop), 0);
-    f.top.position.x = -edge;
-    f.pivot.rotation.z = -out * (Math.PI / 2) * tip * tip;
-    f.pivot.visible = drop < 1;
-    if (tip > 0.5) b.userData.height = f.base;
-    if (drop === 1 && !f.released) {
-      for (const c of f.chunks) {
-        c.mesh.visible = true;
-        c.mesh.position.set(edge + out * rand(0, f.full - f.base + 8), rand(1, w), rand(-4, 4));
-        Object.assign(c, { vx: out * rand(-3, 6), vy: rand(2, 11), vz: rand(-6, 6) });
-        f.released++;
-      }
-      for (let n = 0; n < 40; n++) {
-        smoke.spawn({ x: b.position.x + edge + out * rand(0, 16), y: -16, z: b.position.z + rand(-5, 5),
-          vx: rand(-6, 6), vy: rand(0, 4), vz: rand(-6, 6), life: rand(2, 3.5) });
-      }
-    }
-    if (f.t > 4 && active === f) active = null;
   }
 
   const distant = env?.children.slice(2) || [];
@@ -562,30 +546,38 @@ export function makeWarzone(THREE, scene) {
     return touching;
   }
 
-  function applyRoute(route) {
-    activeRoute = route;
-    for (const [key, group] of Object.entries(skylines)) {
-      group.visible = key === route;
-    }
-  }
-
   function turn(dir) {
     const sign = dir === "left" ? -1 : 1;
     junction.active = false;
     junction.cooldown = 3.0;
-    junction.turnDir = sign;
-    junction.turnAnim = 1.0;
+    turnDir = sign;
+    targetYaw += sign * (Math.PI / 2);
+    turnBlend = 1.0;
 
-    // Cycle landmark skyline sets per turn
-    const order = ["forward", "left", "right"];
-    const nextRoute = order[(order.indexOf(activeRoute) + (sign < 0 ? 1 : 2)) % order.length];
-    applyRoute(nextRoute);
+    applySectorTheme(sectorIndex + (sign < 0 ? 1 : 2));
 
-    // Re-seed corridor buildings and props to feel like entering the new avenue
     for (const car of moving) {
       car.position.z = -rand(24, 230);
       car.rotation.y = rand(-0.6, 0.6);
     }
+    return targetYaw;
+  }
+
+  function getMapState() {
+    const s = SECTORS[sectorIndex];
+    return {
+      sectorId: s.id,
+      route: s.route,
+      label: s.label,
+      tint: s.tint,
+      headingYaw,
+      targetYaw,
+      deltaYaw,
+      turnBlend,
+      junctionActive: junction.active,
+      distance: junction.distance,
+      interval: junction.interval,
+    };
   }
 
   return {
@@ -597,8 +589,10 @@ export function makeWarzone(THREE, scene) {
       }
     },
     getJunctionState() {
-      return { active: junction.active, route: activeRoute, distance: junction.distance };
+      const s = SECTORS[sectorIndex];
+      return { active: junction.active, route: s.route, label: s.label, distance: junction.distance };
     },
+    getMapState,
     update(dt, speed, buildings = [], suit = null) {
       time += dt;
       junction.distance += speed * dt;
@@ -617,9 +611,14 @@ export function makeWarzone(THREE, scene) {
         }
       }
 
-      if (junction.turnAnim > 0) {
-        junction.turnAnim = Math.max(0, junction.turnAnim - dt * 2.4);
-        const bank = Math.sin(junction.turnAnim * Math.PI) * 0.14 * junction.turnDir;
+      // Smoothly interpolate real heading yaw
+      const prevYaw = headingYaw;
+      headingYaw += (targetYaw - headingYaw) * Math.min(1, dt * 6.5);
+      deltaYaw = headingYaw - prevYaw;
+
+      if (turnBlend > 0) {
+        turnBlend = Math.max(0, turnBlend - dt * 1.6);
+        const bank = Math.sin(turnBlend * Math.PI) * 0.14 * turnDir;
         for (const group of Object.values(skylines)) group.rotation.z = bank;
       }
 
@@ -631,7 +630,6 @@ export function makeWarzone(THREE, scene) {
           b.position.z = 24 - b.userData.slot * (239 / 21);
           b.userData.placed = true;
         }
-        topple(b, dt);
         emit(b, dt);
       }
       for (const m of distant) emit(m, dt);
@@ -653,4 +651,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v13 junctions loaded");
+console.log("warzone NY v14 real-turns + sectors loaded");
