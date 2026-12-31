@@ -408,7 +408,7 @@ function checkBuildingCollisions(prevZMap) {
       }
     }
     if (player.y < b.position.y + ud.height + 0.8) {
-            if (player.invuln <= 0) {
+      if (player.invuln <= 0) {
         player.hp -= selected.maxHp * 0.15;
         player.invuln = 1;
         sfx.hit();
@@ -507,7 +507,8 @@ function update(dt) {
     { x: player.vx || 0, y: player.vy || 0 }
   );
   if (heatDamageFrac > 0) {
-    player.hp = Math.max(0, player.hp - selected.maxHp * heatDamageFrac);
+    const floor = Math.min(player.hp, selected.maxHp * 0.1);
+    player.hp = Math.max(floor, player.hp - selected.maxHp * heatDamageFrac);
     player.regenLock = Math.max(player.regenLock || 0, 1.0);
     if (Math.random() < 0.08) sfx.hit();
   }
