@@ -31,7 +31,8 @@ addEventListener("resize", () => {
 
 setupLook(THREE, renderer, scene);
 const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
-const war = makeWarzone(THREE, scene);
+const sunLight = scene.children.find((obj) => obj.isDirectionalLight) || null;
+const war = makeWarzone(THREE, scene, sunLight);
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
 
@@ -69,6 +70,7 @@ let bullets = [], foeShots = [], enemies = [], particles = [];
 const player = {};
 const keys = new Set();
 let turnLockTimer = 0;
+let worldHeadingYaw = 0;
 
 function ensureJunctionBanner() {
   let banner = $("junctionPrompt");
@@ -82,6 +84,74 @@ function ensureJunctionBanner() {
     document.body.appendChild(banner);
   }
   return banner;
+}
+
+function ensureMinimap() {
+  let c = $("miniMap");
+  if (!c) {
+    c = document.createElement("canvas");
+    c.id = "miniMap";
+    c.width = 116;
+    c.height = 116;
+    c.style.cssText =
+      "position:fixed;right:16px;bottom:16px;width:116px;height:116px;border-radius:12px;" +
+      "border:1px solid rgba(90,230,255,0.45);box-shadow:0 10px 28px rgba(0,0,0,0.45);" +
+      "z-index:45;pointer-events:none;display:none;";
+    document.body.appendChild(c);
+  }
+  return c;
+}
+
+function drawMinimap(mapState) {
+  const c = ensureMinimap();
+  if (state !== "playing" || !mapState) {
+    c.style.display = "none";
+    return;
+  }
+  c.style.display = "block";
+  const g = c.getContext("2d");
+  const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = "rgba(12, 18, 24, 0.84)";
+  g.fillRect(0, 0, w, h);
+
+  // Progress bar along current avenue
+  const pct = clamp((mapState.distance || 0) / Math.max(1, mapState.interval || 420), 0, 1);
+  g.fillStyle = "rgba(90,230,255,0.2)";
+  g.fillRect(8, h - 10, (w - 16) * pct, 4);
+
+  // Corridor & junction arms
+  g.strokeStyle = mapState.junctionActive ? "#5ae6ff" : "rgba(232, 179, 75, 0.6)";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(cx, h - 18);
+  g.lineTo(cx, 20);
+  if (mapState.junctionActive) {
+    g.moveTo(18, cy - 10);
+    g.lineTo(w - 18, cy - 10);
+  }
+  g.stroke();
+
+  // Sector label
+  g.fillStyle = "#dce8f0";
+  g.font = "700 9px system-ui,sans-serif";
+  g.textAlign = "center";
+  g.fillText(mapState.label || "NYC", cx, 13);
+
+  // Player heading chevron
+  const yawDiff = mapState.targetYaw - mapState.headingYaw;
+  g.save();
+  g.translate(cx, cy + 8);
+  g.rotate(clamp(yawDiff, -Math.PI / 2, Math.PI / 2));
+  g.fillStyle = mapState.tint ? `#${mapState.tint.toString(16).padStart(6, "0")}` : "#ff6b35";
+  g.beginPath();
+  g.moveTo(0, -12);
+  g.lineTo(9, 10);
+  g.lineTo(0, 5);
+  g.lineTo(-9, 10);
+  g.closePath();
+  g.fill();
+  g.restore();
 }
 
 const store = (fn) => { try { return fn(); } catch { return null; } };
@@ -166,6 +236,7 @@ function begin(saved) {
   applySuit();
   score = saved?.score || 0;
   turnLockTimer = 0;
+  worldHeadingYaw = 0;
   playerGroup.scale.setScalar(1);
   Object.assign(player, {
     x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashReason: "", crashTimer: 0, crashTarget: null,
@@ -198,6 +269,8 @@ function toMenu() {
   turnLockTimer = 0;
   const banner = $("junctionPrompt");
   if (banner) banner.style.display = "none";
+  const mapCanvas = $("miniMap");
+  if (mapCanvas) mapCanvas.style.display = "none";
   player.crashMode = null;
   playerGroup.scale.setScalar(1);
   clearCombat();
@@ -218,6 +291,8 @@ function gameOver() {
   turnLockTimer = 0;
   const banner = $("junctionPrompt");
   if (banner) banner.style.display = "none";
+  const mapCanvas = $("miniMap");
+  if (mapCanvas) mapCanvas.style.display = "none";
   player.crashMode = null;
   player.specialTimer = 0;
   player.empRadius = 0;
@@ -253,11 +328,11 @@ addEventListener("keydown", (e) => {
   if (war.getJunctionState?.().active && turnLockTimer <= 0) {
     if (k === "a" || k === "arrowleft") {
       war.turn("left");
-      turnLockTimer = 0.35;
+      turnLockTimer = 0.45;
       sfx.special();
     } else if (k === "d" || k === "arrowright") {
       war.turn("right");
-      turnLockTimer = 0.35;
+      turnLockTimer = 0.45;
       sfx.special();
     }
   }
@@ -280,6 +355,10 @@ function burst(pos, color, count) {
   }
 }
 
+function headingForward(yaw) {
+  return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).normalize();
+}
+
 function shoot(geo, color, x, z, vx, vz, damage, radius, homing) {
   const mesh = addMesh(geo, basic(color), x, player.y, z);
   bullets.push({ mesh, vx, vy: 0, vz, damage, radius, homing });
@@ -293,7 +372,8 @@ function firePrimary() {
   player.regenLock = Math.max(player.regenLock || 0, 1.5);
   player.shotPose = 0.28;
   sfx.shot();
-  shoot(new THREE.SphereGeometry(0.35, 8, 8), selected.coreColor, player.x, -2.5, 0, -95, 24, 1.5);
+  const fwd = headingForward(worldHeadingYaw);
+  shoot(new THREE.SphereGeometry(0.35, 8, 8), selected.coreColor, player.x + fwd.x * 2.5, fwd.z * 2.5, fwd.x * 95, fwd.z * 95, 24, 1.5);
 }
 
 function fireSpecial() {
@@ -308,10 +388,12 @@ function fireSpecial() {
     beam.material.color.setHex(type === "flame" ? 0xff6b35 : 0x5ae6ff);
     beam.visible = true;
   } else if (type === "barrage") {
-    for (let i = -2; i <= 2; i++) shoot(new THREE.SphereGeometry(0.45, 8, 8), 0xff9f43, player.x + i * 0.7, -2, i * 4.5, -100, 30, 1.8);
+    const fwd = headingForward(worldHeadingYaw);
+    for (let i = -2; i <= 2; i++) shoot(new THREE.SphereGeometry(0.45, 8, 8), 0xff9f43, player.x + i * 0.7, -2, fwd.x * 100 + i * 4.5, fwd.z * 100, 30, 1.8);
   } else {
     player.empRadius = 1.5;
     ring.position.set(player.x, player.y, 0);
+    ring.rotation.y = worldHeadingYaw;
     ring.visible = true;
     for (const e of enemies) {
       const p = e.mesh.position;
@@ -326,9 +408,10 @@ function fireMissiles() {
   player.missiles -= salvo;
   player.regenLock = Math.max(player.regenLock || 0, 1.5);
   sfx.missile();
+  const fwd = headingForward(worldHeadingYaw);
   for (let i = 0; i < salvo; i++) {
-    const m = shoot(new THREE.ConeGeometry(0.35, 1.4, 8), 0xe8b34b, player.x + (i ? 1.4 : -1.4), -1, 0, -75, 65, 2.2, enemies[i % enemies.length]);
-    m.rotation.x = -Math.PI / 2;
+    const m = shoot(new THREE.ConeGeometry(0.35, 1.4, 8), 0xe8b34b, player.x + (i ? 1.4 : -1.4), -1, fwd.x * 75, fwd.z * 75, 65, 2.2, enemies[i % enemies.length]);
+    m.rotation.set(-Math.PI / 2, worldHeadingYaw, 0);
   }
 }
 
@@ -338,7 +421,10 @@ function spawnEnemy() {
   const big = type === "gunship", fast = type === "interceptor";
   const geo = big ? new THREE.BoxGeometry(3.2, 2, 2.6) : fast ? new THREE.ConeGeometry(1.3, 2.8, 6) : new THREE.OctahedronGeometry(1.3);
   const mat = new THREE.MeshStandardMaterial({ color: big ? 0x2a1414 : 0x2c323b, emissive: 0xb92b27, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.35 });
-  const mesh = addMesh(geo, mat, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 12, -120);
+  const fwd = headingForward(worldHeadingYaw);
+  const spawnX = (Math.random() - 0.5) * 20 - fwd.x * 120;
+  const spawnZ = -fwd.z * 120;
+  const mesh = addMesh(geo, mat, spawnX, (Math.random() - 0.5) * 12, spawnZ);
   if (fast) mesh.rotation.x = Math.PI / 2;
   enemies.push({ mesh, big, hp: big ? 110 + wave * 15 : 35 + wave * 6, speed: fast ? 30 + wave * 1.5 : 18 + wave,
     radius: big ? 2.6 : 1.7, fireTimer: 1.5 + Math.random() * 1.5, points: big ? 350 : fast ? 180 : 100 });
@@ -357,7 +443,7 @@ function updateHud() {
   text("specialStatus", ready ? "RDY" : player.specialCooldown > 0 ? `${player.specialCooldown.toFixed(1)}s` : "LOW");
   $("specialStatus").classList.toggle("ready", ready);
   const j = war.getJunctionState?.();
-  if (j?.route) text("sectorText", j.route.toUpperCase());
+  if (j?.label) text("sectorText", j.label);
 }
 
 function step(list, fn) {
@@ -425,6 +511,8 @@ function updateCrash(dt) {
 }
 
 function checkBuildingCollisions(prevZMap) {
+  const mapState = war.getMapState?.();
+  if ((mapState?.turnBlend || 0) > 0.35) return false;
   for (const b of buildings) {
     const ud = b.userData;
     const prevZ = prevZMap.get(b) ?? b.position.z;
@@ -549,9 +637,12 @@ function update(dt) {
     if (Math.random() < 0.08) sfx.hit();
   }
 
-  const j = war.getJunctionState?.();
+  const mapState = war.getMapState?.();
+  worldHeadingYaw = mapState?.headingYaw ?? worldHeadingYaw;
+  drawMinimap(mapState);
+
   const banner = ensureJunctionBanner();
-  if (j?.active) {
+  if (mapState?.junctionActive) {
     banner.textContent = "◄ TURN LEFT (A / ◄)   |   TURN RIGHT (D / ►) ►";
     banner.style.display = "block";
   } else {
@@ -563,9 +654,10 @@ function update(dt) {
   const targetPitch = usingCoreEnergy ? 0.04 : -Math.PI * 0.46 + dy * 0.22;
 
   playerGroup.position.set(player.x, player.y, 0);
+  playerGroup.rotation.order = "YXZ";
+  playerGroup.rotation.y = worldHeadingYaw + (usingCoreEnergy ? 0 : -dx * 0.25);
   playerGroup.rotation.x = lerp(playerGroup.rotation.x, targetPitch, Math.min(1, dt * 10));
   playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, Math.min(1, dt * 7));
-  playerGroup.rotation.y = lerp(playerGroup.rotation.y, usingCoreEnergy ? 0 : -dx * 0.25, Math.min(1, dt * 6));
 
   if (checkBuildingCollisions(prevZMap)) return;
 
@@ -587,14 +679,19 @@ function update(dt) {
   rimLight.position.set(player.x, player.y + 2, 3);
   coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.5;
 
+  const fwd = headingForward(worldHeadingYaw);
   if (view === "3rd") {
-    camera.position.x = lerp(camera.position.x, player.x * 0.72, dt * 8);
-    camera.position.y = lerp(camera.position.y, player.y * 0.72 + 2.6, dt * 8);
-    camera.position.z = lerp(camera.position.z, boosting ? 13.8 : 11.8, dt * 6);
-    camera.lookAt(player.x * 0.9, player.y * 0.9, -40);
+    const dist = boosting ? 13.8 : 11.8;
+    const desiredCam = new THREE.Vector3(
+      player.x * 0.72 - fwd.x * dist,
+      player.y * 0.72 + 2.6,
+      -fwd.z * dist
+    );
+    camera.position.lerp(desiredCam, Math.min(1, dt * 7));
+    camera.lookAt(player.x * 0.9 + fwd.x * 40, player.y * 0.9, fwd.z * 40);
   } else {
     camera.position.set(player.x, player.y + 1, -0.5);
-    camera.lookAt(player.x, player.y + 1, -80);
+    camera.lookAt(player.x + fwd.x * 80, player.y + 1, fwd.z * 80);
   }
 
   for (const k of ["fireCooldown", "specialCooldown", "invuln"]) player[k] = Math.max(0, player[k] - dt);
@@ -605,7 +702,9 @@ function update(dt) {
   if (player.specialTimer > 0) {
     player.specialTimer = Math.max(0, player.specialTimer - dt);
     const isFlame = selected.specialType === "flame";
-    beam.position.set(player.x, player.y, isFlame ? -21 : -42);
+    const span = isFlame ? 21 : 42;
+    beam.position.set(player.x + fwd.x * span, player.y, fwd.z * span);
+    beam.rotation.set(Math.PI / 2, 0, -worldHeadingYaw);
     beam.scale.set(isFlame ? 1.8 : 1, isFlame ? 1.8 : 1, isFlame ? 0.5 : 1);
     const range = isFlame ? 38 : 110;
     for (let i = enemies.length - 1; i >= 0; i--) {
