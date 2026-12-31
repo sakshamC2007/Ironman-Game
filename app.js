@@ -33,6 +33,7 @@ setupLook(THREE, renderer, scene);
 const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
 const sunLight = scene.children.find((obj) => obj.isDirectionalLight) || null;
 const war = makeWarzone(THREE, scene, sunLight);
+war.setReflectionContext?.(renderer, camera);
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
 scene.add(rimLight);
 
