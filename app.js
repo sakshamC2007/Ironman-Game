@@ -706,4 +706,123 @@ function update(dt) {
       a.cooldown -= dt;
       if (target && a.cooldown <= 0) {
         a.cooldown = 2.8;
-        allyShots.push(createShieldProjectile(THREE, scene, a.mesh.position.clone().add(new THREE.Vector3(0, 1.
+        allyShots.push(createShieldProjectile(THREE, scene, a.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), target.mesh.position));
+      }
+    }
+  }
+
+  if (toSpawn > 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawnEnemy(); toSpawn--; spawnTimer = Math.max(0.5, 1.4 - wave * 0.08); }
+  } else if (!enemies.length) startWave(wave + 1, true);
+
+  step(allyShots, (s) => {
+    s.life -= dt;
+    s.mesh.position.x += s.vx * dt;
+    s.mesh.position.y += s.vy * dt;
+    s.mesh.position.z += s.vz * dt;
+    s.mesh.rotation.z += dt * 18;
+    for (const en of enemies) {
+      if (en.hp <= 0 || en.falling) continue;
+      if (s.mesh.position.distanceTo(en.mesh.position) < s.radius + en.radius) {
+        en.hp -= s.damage;
+        burst(en.mesh.position, 0xd9e2ec, 7);
+        if (--s.hitsLeft <= 0) return true;
+      }
+    }
+    return s.life <= 0 || s.mesh.position.z < -160;
+  });
+
+  step(bullets, (b) => {
+    if (b.homing && enemies.includes(b.homing)) {
+      const tp = b.homing.mesh.position;
+      b.vx = (tp.x - b.mesh.position.x) * 4;
+      b.vy = (tp.y - b.mesh.position.y) * 4;
+    }
+    move(b, dt);
+    const target = enemies.find((en) => !en.falling && b.mesh.position.distanceTo(en.mesh.position) < b.radius + en.radius);
+    if (target) { target.hp -= b.damage; burst(b.mesh.position, selected.coreColor, 5); }
+    return target || b.mesh.position.z < -150;
+  });
+
+  step(enemies, (en) => {
+    const p = en.mesh.position;
+    if (en.falling) {
+      en.fallLife -= dt;
+      en.vy -= 28 * dt;
+      p.y += en.vy * dt;
+      p.z += scrollSpeed * 0.45 * dt;
+      en.mesh.rotation.z += dt * 7.5;
+      return en.fallLife <= 0 || p.y < -26;
+    }
+    if (en.hp <= 0) {
+      score += en.points; sfx.boom(); saveBest(); burst(p, 0xe8b34b, 12);
+      if (en.role !== "building") { en.falling = true; en.vy = -5; en.fallLife = 1.0; return false; }
+      return true;
+    }
+    if (en.role === "building" && en.anchorBuilding) {
+      p.x = en.anchorBuilding.position.x + en.laneOffsetX;
+      p.z = en.anchorBuilding.position.z;
+      if (p.z > 24) return true;
+      en.chargeTimer += dt;
+      const orb = en.mesh.getObjectByName("scepterOrb");
+      if (orb) orb.scale.setScalar(1 + (en.chargeTimer / en.chargeDuration) * 1.4);
+      if (en.chargeTimer >= en.chargeDuration) {
+        en.chargeTimer = 0;
+        const mesh = addMesh(new THREE.SphereGeometry(0.65, 8, 8), basic(0xff9f43), p.x, p.y + 1.8, p.z);
+        const dir = new THREE.Vector3(player.x - p.x, player.y - (p.y + 1.8), -p.z).normalize();
+        foeShots.push({ mesh, vx: dir.x * 72, vy: dir.y * 72, vz: dir.z * 72, damage: 28 });
+      }
+      return false;
+    }
+    p.z += en.speed * dt;
+    p.x += Math.sin(t * 2 + en.phase) * 0.06;
+    en.mesh.rotation.z = Math.sin(t * 2 + en.phase) * -0.18;
+    en.fireTimer -= dt;
+    if (en.fireTimer <= 0 && p.z > -100 && p.z < -15) {
+      const mesh = addMesh(new THREE.SphereGeometry(0.45, 6, 6), basic(0xff5c4d), p.x, p.y, p.z);
+      foeShots.push({ mesh, vx: (player.x - p.x) * 0.65, vy: (player.y - p.y) * 0.65, vz: 55, damage: en.big ? 16 : 9 });
+      en.fireTimer = en.big ? 1.5 : 2.2;
+    }
+    if (p.z <= 6) return false;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < en.radius + 1.8) {
+      player.hp -= 16; player.regenLock = Math.max(player.regenLock || 0, 2.0); sfx.hit();
+    }
+    return true;
+  });
+
+  step(foeShots, (b) => {
+    move(b, dt);
+    if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2) {
+      player.hp -= b.damage; player.regenLock = Math.max(player.regenLock || 0, 2.0);
+      sfx.hit(); player.invuln = 0.35; burst(playerGroup.position, 0xff5c4d, 6); return true;
+    }
+    return b.mesh.position.z > 8;
+  });
+
+  step(particles, (p) => {
+    p.mesh.position.addScaledVector(p.v, dt);
+    p.life -= dt;
+    p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+    return p.life <= 0;
+  });
+
+  if (player.hp <= 0) return gameOver();
+  updateHud();
+}
+
+function loop(now) {
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
+  lastTime = now;
+  try { update(dt); } catch (err) { console.error("Update error:", err); }
+  const safeHpRatio = selected && selected.maxHp > 0 ? clamp((player.hp || 0) / selected.maxHp, 0, 1) : 0;
+  try { sfx.tick(state === "playing" && !player.falling && !player.crashMode, keys.has("shift"), safeHpRatio); } catch {}
+  try { renderer.render(scene, camera); } catch (err) { console.error("Render error:", err); }
+  requestAnimationFrame(loop);
+}
+
+applySuit();
+renderCards();
+refreshMenu();
+requestAnimationFrame(loop);
