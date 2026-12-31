@@ -305,7 +305,7 @@ function buildSkylines(THREE, scene) {
   for (const [x, w, h, z] of [[-52, 18, 76, 16], [50, 20, 84, 18], [-92, 16, 62, 34], [90, 17, 68, 30]]) {
     box(THREE, avengers, pick(walls), w, h, w, x, h / 2, z);
   }
-  avengers.position.set(0, -18, -245);
+  avengers.position.set(0, -18, -260);
   scene.add(avengers);
 
   // 2. Empire State & Midtown set
@@ -318,7 +318,7 @@ function buildSkylines(THREE, scene) {
   for (const [x, w, h, z] of [[-52, 20, 76, 18], [50, 22, 68, 20], [-92, 18, 62, 36], [92, 16, 84, 28]]) {
     box(THREE, empire, pick(walls), w, h, w, x, h / 2, z);
   }
-  empire.position.set(0, -18, -245);
+  empire.position.set(0, -18, -260);
   empire.visible = false;
   scene.add(empire);
 
@@ -333,7 +333,7 @@ function buildSkylines(THREE, scene) {
   for (const [x, w, h, z] of [[-56, 19, 66, 22], [58, 21, 74, 18], [98, 16, 56, 36]]) {
     box(THREE, downtown, pick(walls), w, h, w, x, h / 2, z);
   }
-  downtown.position.set(0, -18, -245);
+  downtown.position.set(0, -18, -260);
   downtown.visible = false;
   scene.add(downtown);
 
@@ -348,9 +348,10 @@ export function makeWarzone(THREE, scene, sunLight = null) {
 
   const skylines = buildSkylines(THREE, scene);
 
-  // Dedicated street/corridor container so turns optimize the road, curbs, trees & wrecks together
+  // Keep corridor strictly aligned with the main street so avenues never intersect in an X
   const corridor = new THREE.Group();
   corridor.name = "templeCorridor";
+  corridor.rotation.y = 0;
   scene.add(corridor);
 
   // Straight-ahead junction barrier (crash -> 50% HP penalty -> auto turn left/right)
@@ -589,7 +590,22 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     return touching;
   }
 
-  function turn(dir) {
+  function clearTurnCorridor(buildings) {
+    for (const b of buildings) {
+      const side = b.position.x < 0 ? -1 : 1;
+      const clearance = 24 + (b.userData.width || 9) * 0.5;
+      b.position.x = side * (clearance + rand(2, 12));
+      if (b.position.z > -95 && b.position.z < 35) {
+        b.position.z -= 185;
+      }
+    }
+    for (const car of moving) {
+      car.position.z = -rand(30, 220);
+      car.rotation.y = rand(-0.6, 0.6);
+    }
+  }
+
+  function turn(dir, buildings = []) {
     const sign = dir === "left" ? -1 : 1;
     junction.active = false;
     junction.blockedStraight = false;
@@ -600,14 +616,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     turnBlend = 1.0;
 
     applySectorTheme(sectorIndex + (sign < 0 ? 1 : 2));
-
-    // Re-optimize street offset & props for the new avenue
     if (road?.material?.map) road.material.map.offset.y += 0.35;
     paving.offset.y += 0.5;
-    for (const car of moving) {
-      car.position.z = -rand(24, 230);
-      car.rotation.y = rand(-0.6, 0.6);
-    }
+    clearTurnCorridor(buildings);
     return targetYaw;
   }
 
@@ -673,8 +684,8 @@ export function makeWarzone(THREE, scene, sunLight = null) {
         junction.timer -= dt;
         // Player ignored the junction and hit the straight-ahead building blocker
         if (blocker.position.z >= -8) {
-          junction.lastPenalty = 0.5; // 50% max HP crash penalty
-          turn(Math.random() < 0.5 ? "left" : "right");
+          junction.lastPenalty = 0.5;
+          turn(Math.random() < 0.5 ? "left" : "right", buildings);
         } else if (junction.timer <= 0) {
           junction.active = false;
           junction.blockedStraight = false;
@@ -686,7 +697,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
       const prevYaw = headingYaw;
       headingYaw += (targetYaw - headingYaw) * Math.min(1, dt * 6.5);
       deltaYaw = headingYaw - prevYaw;
-      corridor.rotation.y = headingYaw * 0.28;
+      corridor.rotation.y = 0;
 
       if (turnBlend > 0) {
         turnBlend = Math.max(0, turnBlend - dt * 1.6);
@@ -723,4 +734,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v15 avengers-A + blocker + corridor-turns loaded");
+console.log("warzone NY v16 aligned-corridor + avengers-A + blocker loaded");
