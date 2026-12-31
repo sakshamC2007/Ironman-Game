@@ -142,15 +142,65 @@ function box(THREE, group, mat, w, h, d, x, y, z) {
   return m;
 }
 
+let crackMat;
+function addCracks(THREE, group, w, h, d) {
+  crackMat ||= new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
+    map: canvas(THREE, 256, 512, (g) => {
+      g.strokeStyle = g.fillStyle = "#0d0b0a";
+      for (let c = 0; c < 5; c++) { // long jagged cracks
+        let x = rand(30, 226), y = rand(0, 200);
+        g.lineWidth = rand(3, 7);
+        g.beginPath();
+        g.moveTo(x, y);
+        for (let k = 0; k < 9; k++) g.lineTo((x += rand(-30, 30)), (y += rand(12, 40)));
+        g.stroke();
+      }
+      for (let n = 0; n < 4; n++) { // blown-out patches
+        const x = rand(30, 220), y = rand(40, 460);
+        g.beginPath();
+        for (let k = 0; k < 9; k++) g.lineTo(x + Math.cos(k * 0.7) * rand(10, 34), y + Math.sin(k * 0.7) * rand(10, 34));
+        g.fill();
+      }
+    }) });
+  for (const [width, x, z, turn] of [[w, 0, d / 2 + 0.06, 0], [d, -w / 2 - 0.06, 0, -1], [d, w / 2 + 0.06, 0, 1]]) {
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(width, h), crackMat);
+    decal.position.set(x, h / 2, z);
+    decal.rotation.y = (turn * Math.PI) / 2;
+    group.add(decal);
+  }
+}
+
+// A tower that has already come down: broken stump and a heap of rubble
+function collapsedTower(THREE, wall, i, w, d) {
+  const { char, stone } = assets(THREE);
+  const group = new THREE.Group();
+  const h = rand(6, 10);
+  box(THREE, group, wall, w, h, d, 0, h / 2, 0);
+  for (let n = 0; n < 16; n++) { // ragged remains of the walls
+    const tall = rand(1, 7);
+    box(THREE, group, n % 4 ? wall : char, rand(1, 3), tall, rand(1, 3),
+      rand(-0.4, 0.4) * w, h + tall / 2 - 0.8, rand(-0.4, 0.4) * d).rotation.set(rand(-0.3, 0.3), 0, rand(-0.3, 0.3));
+  }
+  for (let n = 0; n < 45; n++) { // heap spilling onto the footpath
+    const size = rand(0.6, 2.4), side = n % 2 ? 1 : -1;
+    box(THREE, group, pick([wall, stone, char]), size, size * 0.7, size,
+      side * (w / 2 + rand(0, 2.5)), rand(0.2, 2.5), rand(-0.6, 0.6) * d).rotation.set(rand(0, 1), rand(0, 3), rand(0, 1));
+  }
+  Object.assign(group.userData, { width: w, height: h + 4, depth: d, hasHole: false, fall: null,
+    slot: Math.floor(i / 2), emitters: [{ smoke: true, x: 0, y: h + 3, z: 0 }] });
+  return group;
+}
+
 // New York tower. Every second one is blown open, burning and about to fall.
 export function makeRuin(THREE, i) {
   const { walls, char, tank, stone } = assets(THREE);
   const wall = walls[i % walls.length];
-  const falls = [0, 11, 20, 31].includes(i); // about 1 in 10
+  const falls = false; // no collapse animation
   const w = rand(8, 11), h = falls ? 30 : rand(30, 46), d = rand(8, 10.5);
   const group = new THREE.Group();
   const emitters = [];
-  const burning = falls || i % 4 < 2; // your code alternates sides, so this covers both
+  const burning = i % 12 < 2; // 8 of 42, both sides
+  if ([6, 9, 20, 23, 34, 37].includes(i)) return collapsedTower(THREE, wall, i, w, d); // your code alternates sides, so this covers both
   const y0 = burning ? h * rand(0.4, 0.5) : h;
   const gap = 5;
   box(THREE, group, wall, w, y0, d, 0, y0 / 2, 0);
@@ -201,6 +251,7 @@ export function makeRuin(THREE, i) {
     });
     fall = { pivot, top, base, full: h, chunks, released: 0, t: 0 };
   }
+  if (!burning && i % 3 === 0) addCracks(THREE, group, w, h, d);
   Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters, fall, slot: Math.floor(i / 2) });
   return group;
 }
@@ -361,7 +412,7 @@ export function makeWarzone(THREE, scene) {
   // Damage on the blocks further out
   const distant = env?.children.slice(2) || [];
   distant.forEach((m, i) => {
-    if (i % 2) return;
+    if (i % 6) return;
     const { width, height, depth } = m.geometry.parameters;
     const y = rand(0, height * 0.4);
     m.userData = { width, emitters: [
@@ -519,4 +570,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v10 loaded");
+console.log("warzone NY v11 loaded");
