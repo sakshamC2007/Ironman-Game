@@ -250,16 +250,18 @@ export function makeIronMan(THREE) {
     group.add(eye);
   }
 
-  function makePlume(parent, x, y, z, baseRadius, baseLength, rotX = Math.PI, rotZ = 0) {
+  function makePlume(parent, x, y, z, baseRadius, baseLength, rotX = 0, rotZ = 0) {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.set(rotX, 0, rotZ);
 
-    const outerGeo = new THREE.ConeGeometry(baseRadius, baseLength, 12, 1, true);
+    const outerGeo = new THREE.ConeGeometry(baseRadius, baseLength, 14, 1, true);
+    outerGeo.rotateX(Math.PI);
     outerGeo.translate(0, -baseLength * 0.5, 0);
     const outer = new THREE.Mesh(outerGeo, plumeOuterMat);
 
     const innerGeo = new THREE.ConeGeometry(baseRadius * 0.48, baseLength * 0.68, 10, 1, true);
+    innerGeo.rotateX(Math.PI);
     innerGeo.translate(0, -baseLength * 0.34, 0);
     const inner = new THREE.Mesh(innerGeo, plumeCoreMat);
 
@@ -296,7 +298,7 @@ export function makeIronMan(THREE) {
     palm.position.set(side * 0.04, -1.19, 0.03);
     pivot.add(palm);
 
-    thrusterPlumes.push(makePlume(pivot, side * 0.04, -1.19, 0.03, 0.14, 1.35, Math.PI, side * -0.18));
+    thrusterPlumes.push(makePlume(pivot, side * 0.04, -1.19, 0.03, 0.14, 1.35, 0, side * 0.18));
 
     group.add(pivot);
     return pivot;
@@ -326,7 +328,7 @@ export function makeIronMan(THREE) {
     bootGlow.position.set(sx, -2.225, 0.04);
     group.add(bootGlow);
 
-    thrusterPlumes.push(makePlume(group, sx, -2.22, 0.04, 0.22, 1.85, Math.PI + 0.22, side * 0.08));
+    thrusterPlumes.push(makePlume(group, sx, -2.22, 0.04, 0.22, 1.85, 0.18, side * -0.06));
   }
 
   const armPivots = { left: makeArm(-1), right: makeArm(1) };
