@@ -9,6 +9,7 @@ import {
 import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
 import { createVolumetricFog } from "./volumetric_fog.js";
 import { createPlanarReflection } from "./planar_reflection.js";
+import { createInteriorMappingMaterial, updateInteriorFog } from "./interior_mapping.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -147,9 +148,9 @@ function assets(THREE) {
   return (shared = {
     walls: [
       facade(THREE, "#8a4a38", "#c9bba4"),
-      facade(THREE, "#b3a58c", "#d8d0bf"),
+      createInteriorMappingMaterial(THREE, { wallColor: 0x7d766d, litChance: 0.38, seed: 11 }),
       facade(THREE, "#6e6a66", "#a9a49b"),
-      facade(THREE, "#5d3a30", "#9d8f7c"),
+      createInteriorMappingMaterial(THREE, { wallColor: 0x4f5a63, litChance: 0.32, seed: 29 }),
       facade(THREE, "#4f6473", "#9fb0bb"),
       facade(THREE, "#a07c52", "#d9c7a3"),
       facade(THREE, "#586257", "#a3aa98"),
@@ -410,6 +411,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     if (sunLight?.color) sunLight.color.setHex(s.sun);
     volFog?.setSectorColors(s.fog, s.sun);
     planarRefl?.setTint(s.sun);
+    updateInteriorFog(assets(THREE).walls, s.fog, 0.0045);
     for (const [key, group] of Object.entries(skylines)) {
       group.visible = key === s.route;
     }
@@ -751,4 +753,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection loaded");
+console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection + interior mapping loaded");
