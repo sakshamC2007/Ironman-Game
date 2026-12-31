@@ -192,6 +192,7 @@ function toMenu() {
 }
 
 function gameOver() {
+  console.log("Game over, health:", player.hp, new Error().stack);
   clearTimeout(player._crashFallback);
   state = "gameover";
   mouseDown = false;
