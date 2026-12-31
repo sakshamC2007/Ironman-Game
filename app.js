@@ -407,8 +407,14 @@ function checkBuildingCollisions(prevZMap) {
       }
     }
     if (player.y < b.position.y + ud.height + 0.8) {
-      triggerCrash("solid", b);
-      return true;
+            if (player.invuln <= 0) {
+        player.hp -= selected.maxHp * 0.15;
+        player.invuln = 1;
+        sfx.hit();
+        burst(playerGroup.position, 0xffb347, 10);
+      }
+      player.x = b.position.x - Math.sign(b.position.x) * (halfW + 0.3);
+      player.vx = 0;
     }
   }
   return false;
