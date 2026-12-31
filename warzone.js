@@ -24,13 +24,13 @@ const TRAFFIC_PALETTE = [
   { kind: "taxi", hex: 0xf2b705, metalness: 0.35, roughness: 0.38 },
   { kind: "taxi", hex: 0xe3a008, metalness: 0.3,  roughness: 0.44 },
   { kind: "taxi-combo", hex: 0xf4c430, trimHex: 0x181a1f, metalness: 0.35, roughness: 0.4 },
-  { kind: "car",  hex: 0x181a1f, metalness: 0.55, roughness: 0.32 }, // black
-  { kind: "car",  hex: 0xe9ecef, metalness: 0.35, roughness: 0.34 }, // white
-  { kind: "car",  hex: 0x495057, metalness: 0.45, roughness: 0.42 }, // charcoal
-  { kind: "car",  hex: 0x264653, metalness: 0.45, roughness: 0.38 }, // navy/slate
-  { kind: "car",  hex: 0x8d2b2b, metalness: 0.4,  roughness: 0.4  }, // crimson
-  { kind: "car",  hex: 0x3b5249, metalness: 0.35, roughness: 0.48 }, // forest
-  { kind: "car",  hex: 0x6c757d, metalness: 0.5,  roughness: 0.36 }, // silver
+  { kind: "car",  hex: 0x181a1f, metalness: 0.55, roughness: 0.32 },
+  { kind: "car",  hex: 0xe9ecef, metalness: 0.35, roughness: 0.34 },
+  { kind: "car",  hex: 0x495057, metalness: 0.45, roughness: 0.42 },
+  { kind: "car",  hex: 0x264653, metalness: 0.45, roughness: 0.38 },
+  { kind: "car",  hex: 0x8d2b2b, metalness: 0.4,  roughness: 0.4  },
+  { kind: "car",  hex: 0x3b5249, metalness: 0.35, roughness: 0.48 },
+  { kind: "car",  hex: 0x6c757d, metalness: 0.5,  roughness: 0.36 },
 ];
 
 const SKIN_TONES = [0xf1c29b, 0xd8a175, 0xb57b52, 0x7d4e32, 0x4f3120];
@@ -212,16 +212,12 @@ function makeVehicle(THREE, index, charMat, stoneMat, glassMat, burningMat, forc
     : paintMat;
 
   const car = new THREE.Group();
-  // Lower chassis & sculpted cabin
   box(THREE, car, paintMat, 2.25, 0.78, 4.45, 0, 0.78, 0);
   const cabin = box(THREE, car, trimMat, 1.92, 0.68, 2.15, 0, 1.48, 0.12);
-  // Windshield & rear glass strip
-  const tintGeo = new THREE.BoxGeometry(1.96, 0.54, 1.95);
-  const tint = new THREE.Mesh(tintGeo, glassMat);
+  const tint = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.54, 1.95), glassMat);
   tint.position.set(0, 1.46, 0.12);
   car.add(tint);
 
-  // Wheels + wheel arches
   const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 12);
   wheelGeo.rotateZ(Math.PI / 2);
   for (const x of [-1.12, 1.12]) {
@@ -232,7 +228,6 @@ function makeVehicle(THREE, index, charMat, stoneMat, glassMat, burningMat, forc
     }
   }
 
-  // Headlights & taillights
   const lampGeo = new THREE.BoxGeometry(0.42, 0.18, 0.12);
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
@@ -245,7 +240,6 @@ function makeVehicle(THREE, index, charMat, stoneMat, glassMat, burningMat, forc
     car.add(tail);
   }
 
-  // Taxi roof medallion only on cabs
   if (spec.kind === "taxi" || spec.kind === "taxi-combo") {
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(0.75, 0.2, 0.34),
@@ -284,7 +278,6 @@ function makePedestrian(THREE, index, shirtMat, pantsMat) {
   const person = new THREE.Group();
   const heightScale = rand(0.92, 1.07);
 
-  // Pelvis & torso
   const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.24, 10), pantsMat);
   pelvis.position.set(0, 0.96, 0);
   person.add(pelvis);
@@ -294,7 +287,6 @@ function makePedestrian(THREE, index, shirtMat, pantsMat) {
   torso.position.set(0, 1.42, 0);
   person.add(torso);
 
-  // Neck & sculpted head + hair
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8), skinMat);
   neck.position.set(0, 1.84, 0);
   person.add(neck);
@@ -309,7 +301,6 @@ function makePedestrian(THREE, index, shirtMat, pantsMat) {
   hair.rotation.x = -0.15;
   person.add(hair);
 
-  // Articulated arms (pivoting from shoulder)
   function makeArm(side) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.34, 1.72, 0);
@@ -323,7 +314,6 @@ function makePedestrian(THREE, index, shirtMat, pantsMat) {
     return pivot;
   }
 
-  // Articulated legs (pivoting from hip)
   function makeLeg(side) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.14, 0.92, 0);
@@ -551,24 +541,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
 
   let planarRefl = null;
   let reflCtx = { renderer: null, camera: null };
+  const sectorIndex = 0;
 
-  let sectorIndex = 0;
-  let headingYaw = 0;
-  let targetYaw = 0;
-  let deltaYaw = 0;
-  let turnBlend = 0;
-  let turnDir = 0;
-
-  const junction = {
-    distance: 0,
-    interval: 420,
-    active: false,
-    timer: 0,
-    cooldown: 0,
-  };
-
-  function applySectorTheme(idx) {
-    sectorIndex = ((idx % SECTORS.length) + SECTORS.length) % SECTORS.length;
+  function applySectorTheme() {
     const s = SECTORS[sectorIndex];
     scene.background = skyTextures[sectorIndex];
     scene.fog.color.setHex(s.fog);
@@ -580,7 +555,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
       group.visible = key === s.route;
     }
   }
-  applySectorTheme(0);
+  applySectorTheme();
 
   const moving = [];
   for (let i = 0; i < 24; i++) {
@@ -771,23 +746,6 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     return touching;
   }
 
-  function turn(dir) {
-    const sign = dir === "left" ? -1 : 1;
-    junction.active = false;
-    junction.cooldown = 3.0;
-    turnDir = sign;
-    targetYaw += sign * (Math.PI / 2);
-    turnBlend = 1.0;
-
-    applySectorTheme(sectorIndex + (sign < 0 ? 1 : 2));
-
-    for (const car of moving) {
-      car.position.z = -rand(24, 230);
-      car.rotation.y = rand(-0.6, 0.6);
-    }
-    return targetYaw;
-  }
-
   function getMapState() {
     const s = SECTORS[sectorIndex];
     return {
@@ -795,18 +753,15 @@ export function makeWarzone(THREE, scene, sunLight = null) {
       route: s.route,
       label: s.label,
       tint: s.tint,
-      headingYaw,
-      targetYaw,
-      deltaYaw,
-      turnBlend,
-      junctionActive: junction.active,
-      distance: junction.distance,
-      interval: junction.interval,
+      headingYaw: 0,
+      targetYaw: 0,
+      deltaYaw: 0,
+      turnBlend: 0,
+      junctionActive: false,
     };
   }
 
   return {
-    turn,
     setReflectionContext(renderer, camera) {
       reflCtx = { renderer, camera };
       if (!planarRefl && renderer) {
@@ -819,15 +774,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
         });
       }
     },
-    triggerJunction() {
-      if (junction.cooldown <= 0) {
-        junction.active = true;
-        junction.timer = 3.2;
-      }
-    },
     getJunctionState() {
       const s = SECTORS[sectorIndex];
-      return { active: junction.active, route: s.route, label: s.label, distance: junction.distance };
+      return { active: false, route: s.route, label: s.label };
     },
     getMapState,
     update(dt, speed, buildings = [], suit = null) {
@@ -844,32 +793,6 @@ export function makeWarzone(THREE, scene, sunLight = null) {
       volFog?.update(dt, speed);
       if (planarRefl && reflCtx.camera) {
         planarRefl.update(reflCtx.camera, dt, speed);
-      }
-
-      junction.distance += speed * dt;
-      if (junction.cooldown > 0) junction.cooldown = Math.max(0, junction.cooldown - dt);
-
-      if (!junction.active && junction.distance >= junction.interval && speed > 1) {
-        junction.distance = 0;
-        junction.active = true;
-        junction.timer = 3.2;
-      }
-      if (junction.active) {
-        junction.timer -= dt;
-        if (junction.timer <= 0) {
-          junction.active = false;
-          junction.cooldown = 2.0;
-        }
-      }
-
-      const prevYaw = headingYaw;
-      headingYaw += (targetYaw - headingYaw) * Math.min(1, dt * 6.5);
-      deltaYaw = headingYaw - prevYaw;
-
-      if (turnBlend > 0) {
-        turnBlend = Math.max(0, turnBlend - dt * 1.6);
-        const bank = Math.sin(turnBlend * Math.PI) * 0.14 * turnDir;
-        for (const group of Object.values(skylines)) group.rotation.z = bank;
       }
 
       if (road) road.material.map.offset.y += (speed * dt * 14) / 520;
@@ -907,4 +830,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v15 randomized traffic + articulated pedestrians + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection + interior mapping loaded");
+console.log("warzone NY v16 straight-corridor (turns & map removed) loaded");
