@@ -1,3 +1,4 @@
+import { getWarzonePBRMaterials } from "./pbr_materials.js";
 import { createRunnerCoatCloth } from "./runnerCloth.js";
 import {
   makeFracturedDebrisGeometry,
@@ -126,25 +127,25 @@ function pushAway(p, suit, dt) {
 
 let shared;
 function assets(THREE) {
-  if (shared) return shared;
-  const flat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
-  return (shared = {
-    walls: [
-      facade(THREE, "#8a4a38", "#c9bba4"),
-      facade(THREE, "#b3a58c", "#d8d0bf"),
-      facade(THREE, "#6e6a66", "#a9a49b"),
-      facade(THREE, "#5d3a30", "#9d8f7c"),
-      facade(THREE, "#4f6473", "#9fb0bb"),
-      facade(THREE, "#a07c52", "#d9c7a3"),
-      facade(THREE, "#586257", "#a3aa98"),
-    ],
-    char: flat(0x1b1716),
-    tank: flat(0x5a3d28),
-    cab: flat(0xd9a51c),
-    stone: flat(0x8c8678),
-    glass: new THREE.MeshStandardMaterial({ color: 0x263845, metalness: 0.75, roughness: 0.22 }),
-    beacon: new THREE.MeshBasicMaterial({ color: 0x5ae6ff }),
-  });
+  const pbr = getWarzonePBRMaterials(THREE);
+return (shared = {
+  walls: [
+    facade(THREE, "#8a4a38", "#c9bba4"),
+    facade(THREE, "#b3a58c", "#d8d0bf"),
+    facade(THREE, "#6e6a66", "#a9a49b"),
+    facade(THREE, "#5d3a30", "#9d8f7c"),
+    facade(THREE, "#4f6473", "#9fb0bb"),
+    facade(THREE, "#a07c52", "#d9c7a3"),
+    facade(THREE, "#586257", "#a3aa98"),
+  ],
+  char: pbr.char,
+  tank: pbr.tank,
+  cab: pbr.cab,
+  stone: pbr.stone,
+  glass: pbr.glass,
+  spireMetal: pbr.spireMetal,
+  beacon: new THREE.MeshBasicMaterial({ color: 0x5ae6ff }),
+});
 }
 
 function scaleWindows(geo, w, h, d) {
@@ -196,8 +197,9 @@ function addCracks(THREE, group, w, h, d) {
 }
 
 function collapsedTower(THREE, wall, i, w, d) {
-  const { char, stone } = assets(THREE);
-  const group = new THREE.Group();
+  const { char, stone, spireMetal } = assets(THREE);
+// ...
+const spire = new THREE.Mesh(spireGeo, spireMetal);
   const h = rand(6, 10);
   box(THREE, group, wall, w, h, d, 0, h / 2, 0);
   for (let n = 0; n < 16; n++) {
