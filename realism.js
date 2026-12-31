@@ -1,3 +1,4 @@
+import { makeNozzleGeometry } from "./procedural_geo.js";
 import { getNYCBuildingMaterials, makeRoadTexture, makeFireBillboardTexture } from "./nyc_textures.js";
 
 function canvasTexture(THREE, w, h, paint, repeatX = 1, repeatY = 1) {
@@ -229,7 +230,9 @@ export function makeIronMan(THREE) {
     add(new THREE.CapsuleGeometry(0.19, 0.48, 8, 14), bodyMat, s * 0.24, -1.06, 0.03);
     add(new THREE.ConeGeometry(0.14, 0.62, 16), coreMat, s * 0.24, -1.78, 0.03, Math.PI, 0, 0);
   }
-
+  const nozzleGeo = makeNozzleGeometry(THREE, 0.2, 0.48);
+  add(nozzleGeo, coreMat, -0.26, 0.05, 0.28, Math.PI * 0.5, 0, 0);
+  add(nozzleGeo, coreMat, 0.26, 0.05, 0.28, Math.PI * 0.5, 0, 0);
   suit.userData = { bodyMat, accentMat, coreMat, armPivots };
   return suit;
 }
