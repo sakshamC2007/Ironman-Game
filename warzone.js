@@ -1,5 +1,6 @@
-const rand = (a, b) => a + Math.random() * (b - a);
 import { createRunnerCoatCloth } from "./runnerCloth.js";
+
+const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const SECTORS = [
@@ -368,7 +369,8 @@ export function makeWarzone(THREE, scene, sunLight = null) {
   env?.children[1]?.material.color.setHex(0x35363a);
 
   const people = [];
-  const shirts = [0xc0392b, 0x2e6da4, 0xe0e0e0, 0x3b7a4b].map((color) => new THREE.MeshStandardMaterial({ color }));
+  const shirtColors = [0xc0392b, 0x2e6da4, 0xe0e0e0, 0x3b7a4b];
+  const shirts = shirtColors.map((color) => new THREE.MeshStandardMaterial({ color }));
   for (const side of [-1, 1]) {
     const path = new THREE.Group();
     box(THREE, path, stone, 2.5, 0.3, 520, 0, 0, 0);
@@ -376,16 +378,18 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     scene.add(path);
   }
   for (let i = 0; i < 40; i++) {
-    const coat = createRunnerCoatCloth(THREE, person, shirts[i % shirts.length]);
-people.push({ person, legs, coat, run: rand(4, 8) * (i % 3 ? 1 : -1) });
     const person = new THREE.Group();
+    const colorHex = shirtColors[i % shirtColors.length];
     const shirt = shirts[i % shirts.length];
     box(THREE, person, shirt, 0.6, 0.9, 0.35, 0, 1.45, 0);
     box(THREE, person, stone, 0.4, 0.4, 0.4, 0, 2.15, 0);
     const legs = [-0.17, 0.17].map((x) => box(THREE, person, char, 0.22, 1, 0.25, x, 0.55, 0));
+    const coat = createRunnerCoatCloth(THREE, person, colorHex);
+    const run = rand(4, 8) * (i % 3 ? 1 : -1);
+    person.rotation.y = run < 0 ? Math.PI : 0;
     person.position.set((i % 2 ? 1 : -1) * rand(10.4, 12), -18, -rand(0, 210));
     scene.add(person);
-    people.push({ person, legs, run: rand(4, 8) * (i % 3 ? 1 : -1) });
+    people.push({ person, legs, coat, run });
   }
   env?.children.slice(2).forEach((m, i) => {
     const { width, height, depth } = m.geometry.parameters;
@@ -641,10 +645,13 @@ people.push({ person, legs, coat, run: rand(4, 8) * (i % 3 ? 1 : -1) });
         if (z.z < -196) z.z += 216;
         p.legs[0].rotation.x = Math.sin(time * 12 + p.run) * 0.7;
         p.legs[1].rotation.x = -p.legs[0].rotation.x;
+        if (z.z > -95 && z.z < 25) {
+          p.coat?.update(dt, { speed, runSpeed: p.run, time });
+        }
       }
       simulate(smoke, true, dt, speed, suit);
       return simulate(fire, false, dt, speed, suit) ? 0.05 * dt : 0;
     },
   };
 }
-console.log("warzone NY v14 real-turns + sectors loaded");
+console.log("warzone NY v14 real-turns + sectors + runner cloth loaded");
