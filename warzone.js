@@ -20,6 +20,23 @@ const SECTORS = [
   { id: "downtown", route: "right",   label: "DOWNTOWN BRG", fog: 0x4b5c63, skyTop: "#1f2e3a", skyMid: "#6d8a96", sun: 0xb7d5e5, tint: 0x7ef9ff },
 ];
 
+const TRAFFIC_PALETTE = [
+  { kind: "taxi", hex: 0xf2b705, metalness: 0.35, roughness: 0.38 },
+  { kind: "taxi", hex: 0xe3a008, metalness: 0.3,  roughness: 0.44 },
+  { kind: "taxi-combo", hex: 0xf4c430, trimHex: 0x181a1f, metalness: 0.35, roughness: 0.4 },
+  { kind: "car",  hex: 0x181a1f, metalness: 0.55, roughness: 0.32 }, // black
+  { kind: "car",  hex: 0xe9ecef, metalness: 0.35, roughness: 0.34 }, // white
+  { kind: "car",  hex: 0x495057, metalness: 0.45, roughness: 0.42 }, // charcoal
+  { kind: "car",  hex: 0x264653, metalness: 0.45, roughness: 0.38 }, // navy/slate
+  { kind: "car",  hex: 0x8d2b2b, metalness: 0.4,  roughness: 0.4  }, // crimson
+  { kind: "car",  hex: 0x3b5249, metalness: 0.35, roughness: 0.48 }, // forest
+  { kind: "car",  hex: 0x6c757d, metalness: 0.5,  roughness: 0.36 }, // silver
+];
+
+const SKIN_TONES = [0xf1c29b, 0xd8a175, 0xb57b52, 0x7d4e32, 0x4f3120];
+const HAIR_TONES = [0x171412, 0x3b281c, 0x5c4028, 0x8c7a6b, 0x23252a];
+const PANTS_TONES = [0x1e242b, 0x2d3748, 0x3f3b36, 0x18191c];
+
 function canvas(THREE, w, h, paint) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -181,6 +198,153 @@ function box(THREE, group, mat, w, h, d, x, y, z) {
   m.position.set(x, y, z);
   group.add(m);
   return m;
+}
+
+function makeVehicle(THREE, index, charMat, stoneMat, glassMat, burningMat, forceDamaged = false) {
+  const spec = pick(TRAFFIC_PALETTE);
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: spec.hex,
+    metalness: spec.metalness,
+    roughness: spec.roughness,
+  });
+  const trimMat = spec.trimHex
+    ? new THREE.MeshStandardMaterial({ color: spec.trimHex, metalness: 0.45, roughness: 0.38 })
+    : paintMat;
+
+  const car = new THREE.Group();
+  // Lower chassis & sculpted cabin
+  box(THREE, car, paintMat, 2.25, 0.78, 4.45, 0, 0.78, 0);
+  const cabin = box(THREE, car, trimMat, 1.92, 0.68, 2.15, 0, 1.48, 0.12);
+  // Windshield & rear glass strip
+  const tintGeo = new THREE.BoxGeometry(1.96, 0.54, 1.95);
+  const tint = new THREE.Mesh(tintGeo, glassMat);
+  tint.position.set(0, 1.46, 0.12);
+  car.add(tint);
+
+  // Wheels + wheel arches
+  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const x of [-1.12, 1.12]) {
+    for (const z of [-1.38, 1.38]) {
+      const wheel = new THREE.Mesh(wheelGeo, charMat);
+      wheel.position.set(x, 0.42, z);
+      car.add(wheel);
+    }
+  }
+
+  // Headlights & taillights
+  const lampGeo = new THREE.BoxGeometry(0.42, 0.18, 0.12);
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  for (const x of [-0.72, 0.72]) {
+    const head = new THREE.Mesh(lampGeo, headMat);
+    head.position.set(x, 0.82, -2.24);
+    car.add(head);
+    const tail = new THREE.Mesh(lampGeo, tailMat);
+    tail.position.set(x, 0.82, 2.24);
+    car.add(tail);
+  }
+
+  // Taxi roof medallion only on cabs
+  if (spec.kind === "taxi" || spec.kind === "taxi-combo") {
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.2, 0.34),
+      new THREE.MeshBasicMaterial({ color: 0xffe066 })
+    );
+    sign.position.set(0, 1.92, 0.1);
+    car.add(sign);
+    cabin.material = spec.kind === "taxi-combo" ? trimMat : paintMat;
+  }
+
+  if (forceDamaged || index % 5 === 0) {
+    car.userData.emitters = [{ x: 0, y: 1.5, z: 0 }, { smoke: true, x: 0, y: 2.4, z: 0 }];
+    for (let n = 0; n < 3; n++) {
+      const chunk = box(
+        THREE,
+        car,
+        n === 0 && burningMat ? burningMat : stoneMat,
+        rand(0.45, 1.35),
+        rand(0.3, 0.85),
+        rand(0.45, 1.35),
+        rand(-3.2, 3.2),
+        0.35,
+        rand(-4, 4)
+      );
+      chunk.rotation.set(rand(0, 1), rand(0, 3), 0);
+    }
+  }
+  return car;
+}
+
+function makePedestrian(THREE, index, shirtMat, pantsMat) {
+  const skinMat = new THREE.MeshStandardMaterial({ color: pick(SKIN_TONES), roughness: 0.72 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: pick(HAIR_TONES), roughness: 0.88 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.65 });
+
+  const person = new THREE.Group();
+  const heightScale = rand(0.92, 1.07);
+
+  // Pelvis & torso
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.24, 10), pantsMat);
+  pelvis.position.set(0, 0.96, 0);
+  person.add(pelvis);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.24, 0.72, 12), shirtMat);
+  torso.scale.set(1.08, 1, 0.72);
+  torso.position.set(0, 1.42, 0);
+  person.add(torso);
+
+  // Neck & sculpted head + hair
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8), skinMat);
+  neck.position.set(0, 1.84, 0);
+  person.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat);
+  head.scale.set(0.92, 1.12, 0.96);
+  head.position.set(0, 2.12, 0.02);
+  person.add(head);
+
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.235, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hair.position.set(0, 2.16, -0.01);
+  hair.rotation.x = -0.15;
+  person.add(hair);
+
+  // Articulated arms (pivoting from shoulder)
+  function makeArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.34, 1.72, 0);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 4, 8), shirtMat);
+    upper.position.set(0, -0.22, 0);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 8), skinMat);
+    forearm.position.set(0, -0.52, 0.04);
+    forearm.rotation.x = -0.22;
+    pivot.add(upper, forearm);
+    person.add(pivot);
+    return pivot;
+  }
+
+  // Articulated legs (pivoting from hip)
+  function makeLeg(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.14, 0.92, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.34, 4, 8), pantsMat);
+    thigh.position.set(0, -0.24, 0);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.36, 4, 8), pantsMat);
+    shin.position.set(0, -0.62, 0);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.32), shoeMat);
+    shoe.position.set(0, -0.84, 0.06);
+    pivot.add(thigh, shin, shoe);
+    person.add(pivot);
+    return pivot;
+  }
+
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+
+  person.scale.setScalar(heightScale);
+  return { person, leftArm, rightArm, leftLeg, rightLeg, phase: index * 1.17 };
 }
 
 let crackMat;
@@ -371,7 +535,7 @@ function buildSkylines(THREE, scene) {
 }
 
 export function makeWarzone(THREE, scene, sunLight = null) {
-  const { walls, char, cab, stone } = assets(THREE);
+  const { walls, char, stone, glass, burningEmissive } = assets(THREE);
   const skyTextures = SECTORS.map((s) => makeSkyTexture(THREE, s.skyTop, s.skyMid));
   scene.background = skyTextures[0];
   scene.fog = new THREE.FogExp2(SECTORS[0].fog, 0.0045);
@@ -420,16 +584,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
 
   const moving = [];
   for (let i = 0; i < 24; i++) {
-    const car = new THREE.Group();
-    const paint = i % 4 === 0 ? char : cab;
-    box(THREE, car, paint, 2.2, 0.9, 4.4, 0, 0.8, 0);
-    box(THREE, car, paint, 2, 0.8, 2.2, 0, 1.6, 0.2);
-    for (const x of [-1.1, 1.1]) for (const z of [-1.4, 1.4]) box(THREE, car, char, 0.4, 0.8, 0.8, x, 0.4, z);
-    if (i % 4 === 0) car.userData.emitters = [{ x: 0, y: 1.6, z: 0 }, { smoke: true, x: 0, y: 2.5, z: 0 }];
-    for (let n = 0; n < 4; n++) {
-      box(THREE, car, stone, rand(0.4, 1.6), rand(0.3, 1), rand(0.4, 1.6), rand(-4, 4), 0.3, rand(-5, 5))
-        .rotation.set(rand(0, 1), rand(0, 3), 0);
-    }
+    const car = makeVehicle(THREE, i, char, stone, glass, burningEmissive, i % 6 === 0);
     car.position.set(pick([-6, -2.8, 2.8, 6]), -18, -i * 9);
     car.rotation.y = rand(-0.6, 0.6);
     scene.add(car);
@@ -442,8 +597,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
   env?.children[1]?.material.color.setHex(0x35363a);
 
   const people = [];
-  const shirtColors = [0xc0392b, 0x2e6da4, 0xe0e0e0, 0x3b7a4b];
-  const shirts = shirtColors.map((color) => new THREE.MeshStandardMaterial({ color }));
+  const shirtColors = [0xc0392b, 0x2e6da4, 0xe0e0e0, 0x3b7a4b, 0xd4a373, 0x457b9d, 0x8d5b4c];
+  const shirts = shirtColors.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }));
+  const pantsMats = PANTS_TONES.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.82 }));
   for (const side of [-1, 1]) {
     const path = new THREE.Group();
     box(THREE, path, stone, 2.5, 0.3, 520, 0, 0, 0);
@@ -451,18 +607,16 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     scene.add(path);
   }
   for (let i = 0; i < 40; i++) {
-    const person = new THREE.Group();
     const colorHex = shirtColors[i % shirtColors.length];
     const shirt = shirts[i % shirts.length];
-    box(THREE, person, shirt, 0.6, 0.9, 0.35, 0, 1.45, 0);
-    box(THREE, person, stone, 0.4, 0.4, 0.4, 0, 2.15, 0);
-    const legs = [-0.17, 0.17].map((x) => box(THREE, person, char, 0.22, 1, 0.25, x, 0.55, 0));
-    const coat = createRunnerCoatCloth(THREE, person, colorHex);
+    const pants = pantsMats[i % pantsMats.length];
+    const ped = makePedestrian(THREE, i, shirt, pants);
+    const coat = createRunnerCoatCloth(THREE, ped.person, colorHex);
     const run = rand(4, 8) * (i % 3 ? 1 : -1);
-    person.rotation.y = run < 0 ? Math.PI : 0;
-    person.position.set((i % 2 ? 1 : -1) * rand(10.4, 12), -18, -rand(0, 210));
-    scene.add(person);
-    people.push({ person, legs, coat, run });
+    ped.person.rotation.y = run < 0 ? Math.PI : 0;
+    ped.person.position.set((i % 2 ? 1 : -1) * rand(10.4, 12), -18, -rand(0, 210));
+    scene.add(ped.person);
+    people.push({ ...ped, coat, run });
   }
   env?.children.slice(2).forEach((m, i) => {
     const { width, height, depth } = m.geometry.parameters;
@@ -568,10 +722,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     for (let i = 0; i < 48; i++) {
       let thing;
       if (i % 4 === 0) {
-        thing = new THREE.Group();
-        const paint = i % 3 ? cab : char;
-        box(THREE, thing, paint, 2.2, 0.9, 4.4, 0, 0.8, 0);
-        box(THREE, thing, paint, 2, 0.8, 2.2, 0, 1.6, 0.2);
+        thing = makeVehicle(THREE, i, char, stone, glass, burningEmissive, false);
         thing.rotation.y = rand(-1, 1);
         thing.position.set(side * rand(30, 38), -18, 0);
       } else if (i % 4 === 1) {
@@ -742,8 +893,11 @@ export function makeWarzone(THREE, scene, sunLight = null) {
         z.z += (speed + p.run) * dt;
         if (z.z > 20) z.z -= 216;
         if (z.z < -196) z.z += 216;
-        p.legs[0].rotation.x = Math.sin(time * 12 + p.run) * 0.7;
-        p.legs[1].rotation.x = -p.legs[0].rotation.x;
+        const stride = Math.sin(time * 11.5 + p.phase) * 0.68;
+        p.leftLeg.rotation.x = stride;
+        p.rightLeg.rotation.x = -stride;
+        p.leftArm.rotation.x = -stride * 0.72;
+        p.rightArm.rotation.x = stride * 0.72;
         if (z.z > -95 && z.z < 25) {
           p.coat?.update(dt, { speed, runSpeed: p.run, time });
         }
@@ -753,4 +907,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection + interior mapping loaded");
+console.log("warzone NY v15 randomized traffic + articulated pedestrians + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection + interior mapping loaded");
