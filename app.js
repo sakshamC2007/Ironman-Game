@@ -25,8 +25,8 @@ const springArm = createSpringArmCamera(THREE, camera, {
   stiffness: 62,
   damping: 13.5,
   minDistance: 4.5,
-  defaultDistance: 11.8,
-  boostDistance: 13.8,
+  defaultDistance: 10.6,
+  boostDistance: 13.2,
   clearancePadding: 1.5,
 });
 
@@ -68,7 +68,7 @@ for (let i = 0; i < 42; i++) {
 }
 
 const playerGroup = makeIronMan(THREE);
-const { bodyMat, accentMat, coreMat, armPivots } = playerGroup.userData;
+const { bodyMat, accentMat, coreMat, armPivots, thrusterPlumes = [] } = playerGroup.userData;
 scene.add(playerGroup);
 const volBeam = createVolumetricBeam(THREE, scene);
 const ring = addMesh(new THREE.TorusGeometry(1, 0.14, 8, 28), basic(0x5ae6ff, { transparent: true, opacity: 0.85 }));
@@ -96,7 +96,7 @@ function applySuit() {
   accentMat.color.setHex(selected.accentColor);
   coreMat.color.setHex(selected.coreColor);
   coreMat.emissive.setHex(selected.coreColor);
-  coreMat.emissiveIntensity = 2.5;
+  coreMat.emissiveIntensity = 2.4;
   rimLight.color.setHex(selected.coreColor);
   text("hudSuitName", selected.name.toUpperCase());
   text("hudSpecialName", selected.specialName.toUpperCase());
@@ -178,7 +178,7 @@ function begin(saved) {
   playerGroup.rotation.set(-Math.PI * 0.46, 0, 0);
   resetArmPivots();
   setView(view);
-  camera.position.set(0, 2.6, 11.8);
+  camera.position.set(0, 2.6, 10.6);
   springArm.reset(camera.position, playerGroup.position);
   updateHud();
 }
@@ -471,6 +471,20 @@ function fall(dt) {
   if (player.y < -16) gameOver();
 }
 
+function updateThrusters(time, activePower) {
+  const isShooting = mouseDown || player.specialTimer > 0;
+  thrusterPlumes.forEach((plume, idx) => {
+    const isHand = idx < 2;
+    const flicker = 0.82 + Math.sin(time * 38 + idx * 2.1) * 0.18;
+    const baseScale = isHand
+      ? (isShooting ? 1.45 : 0.45 + activePower * 0.35)
+      : (0.75 + activePower * 0.95);
+    const lenScale = baseScale * flicker;
+    const radScale = (isHand ? 0.85 : 1.0) * (0.88 + Math.sin(time * 27 + idx) * 0.12);
+    plume.scale.set(radScale, lenScale, radScale);
+  });
+}
+
 function update(dt) {
   if (state === "paused" || state === "gameover") return;
 
@@ -478,6 +492,7 @@ function update(dt) {
     menuTime += dt;
     nyEnv.update(dt, 18, buildings);
     war.update(dt, 18, buildings);
+    updateThrusters(menuTime, 0.35);
     playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
     playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
     camera.position.set(0, 1.5, 9.5);
@@ -486,6 +501,7 @@ function update(dt) {
   }
 
   if (player.crashMode) {
+    updateThrusters(performance.now() / 1000, 0);
     nyEnv.update(dt, 0, buildings);
     war.update(dt, 0, buildings, { x: player.x, y: player.y, z: 0 }, { x: 0, y: 0 });
     return updateCrash(dt);
@@ -574,7 +590,8 @@ function update(dt) {
   }
 
   rimLight.position.set(player.x, player.y + 2, 3);
-  coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.5;
+  coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.4;
+  updateThrusters(t, (boosting ? 1.0 : 0.35) * power);
 
   const fwd = headingForward(worldHeadingYaw);
   if (view === "3rd") {
