@@ -8,6 +8,7 @@ import {
 } from "./procedural_geo.js";
 import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
 import { createVolumetricFog } from "./volumetric_fog.js";
+import { createPlanarReflection } from "./planar_reflection.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -383,6 +384,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     shaftIntensity: 0.13,
   });
 
+  let planarRefl = null;
+  let reflCtx = { renderer: null, camera: null };
+
   let sectorIndex = 0;
   let headingYaw = 0;
   let targetYaw = 0;
@@ -405,6 +409,7 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     scene.fog.color.setHex(s.fog);
     if (sunLight?.color) sunLight.color.setHex(s.sun);
     volFog?.setSectorColors(s.fog, s.sun);
+    planarRefl?.setTint(s.sun);
     for (const [key, group] of Object.entries(skylines)) {
       group.visible = key === s.route;
     }
@@ -649,6 +654,18 @@ export function makeWarzone(THREE, scene, sunLight = null) {
 
   return {
     turn,
+    setReflectionContext(renderer, camera) {
+      reflCtx = { renderer, camera };
+      if (!planarRefl && renderer) {
+        planarRefl = createPlanarReflection(THREE, renderer, scene, {
+          y: -17.92,
+          strength: 0.32,
+          resolution: 256,
+          updateInterval: 2,
+          tint: SECTORS[sectorIndex].sun,
+        });
+      }
+    },
     triggerJunction() {
       if (junction.cooldown <= 0) {
         junction.active = true;
@@ -672,6 +689,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
         SECTORS[sectorIndex].tint
       );
       volFog?.update(dt, speed);
+      if (planarRefl && reflCtx.camera) {
+        planarRefl.update(reflCtx.camera, dt, speed);
+      }
 
       junction.distance += speed * dt;
       if (junction.cooldown > 0) junction.cooldown = Math.max(0, junction.cooldown - dt);
@@ -731,4 +751,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog loaded");
+console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives + volumetric fog + planar reflection loaded");
