@@ -537,7 +537,7 @@ export function makeWarzone(THREE, scene) {
   }
 
   return {
-    // Returns true while the suit is in the flames
+    // Returns the heat damage for this frame
     update(dt, speed, buildings = [], suit = null) {
       time += dt;
       if (road) road.material.map.offset.y += (speed * dt * 14) / 520;
@@ -566,8 +566,9 @@ export function makeWarzone(THREE, scene) {
         p.legs[1].rotation.x = -p.legs[0].rotation.x;
       }
       simulate(smoke, true, dt, speed, suit);
-      return simulate(fire, false, dt, speed, suit);
+      // share of max health lost this frame: 5% per second in the flames
+      return simulate(fire, false, dt, speed, suit) ? 0.05 * dt : 0;
     },
   };
 }
-console.log("warzone NY v11 loaded");
+console.log("warzone NY v12 loaded");
