@@ -1,4 +1,10 @@
 import { createRunnerCoatCloth } from "./runnerCloth.js";
+import {
+  makeFracturedDebrisGeometry,
+  makeSetbackTowerGeometry,
+  makeLathedProfileGeometry,
+  makeSaggingCableGeometry,
+} from "./procedural_geo.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -204,6 +210,22 @@ function collapsedTower(THREE, wall, i, w, d) {
     box(THREE, group, pick([wall, stone, char]), size, size * 0.7, size,
       side * (w / 2 + rand(0, 2.5)), rand(0.2, 2.5), rand(-0.6, 0.6) * d).rotation.set(rand(0, 1), rand(0, 3), rand(0, 1));
   }
+
+  const spireGeo = makeLathedProfileGeometry(THREE, [[2.2, 0], [1.6, 2.5], [0.7, 5.5], [0.08, 9.5]], 10);
+  const spire = new THREE.Mesh(spireGeo, char);
+  spire.position.set(0, h * 0.65, 0);
+  spire.rotation.z = rand(-0.22, 0.22);
+  group.add(spire);
+
+  for (let n = 0; n < 18; n++) {
+    const side = n % 2 ? 1 : -1;
+    const debrisGeo = makeFracturedDebrisGeometry(THREE, rand(0.9, 2.1), 1, i * 100 + n, [1.2, 0.7, 1.0]);
+    const chunk = new THREE.Mesh(debrisGeo, pick([wall, stone, char]));
+    chunk.position.set(side * (w * 0.5 + rand(0.5, 4.5)), rand(0.5, 3.2), rand(-d * 0.6, d * 0.6));
+    chunk.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+    group.add(chunk);
+  }
+
   Object.assign(group.userData, {
     width: w, height: h + 4, depth: d, hasHole: false, fall: null,
     slot: Math.floor(i / 2), emitters: [{ smoke: true, x: 0, y: h + 3, z: 0 }],
@@ -254,6 +276,25 @@ export function makeRuin(THREE, i) {
     barrel.position.set(0, 12, 0);
     group.userData.tank = barrel;
     top.add(barrel);
+  }
+
+  if (!burning && i % 2 === 0) {
+    const tiers = makeSetbackTowerGeometry(THREE, w * 0.88, d * 0.88, 9, 2, i + 17);
+    tiers.forEach((geo, idx) => {
+      const crown = new THREE.Mesh(geo, idx === 0 ? wall : stone);
+      crown.position.y = h;
+      group.add(crown);
+    });
+  }
+  if (i % 4 === 0) {
+    const cableGeo = makeSaggingCableGeometry(
+      THREE,
+      new THREE.Vector3(-w * 0.5, h * 0.75, d * 0.4),
+      new THREE.Vector3(w * 0.5, h * 0.68, -d * 0.4),
+      1.8,
+      0.08
+    );
+    group.add(new THREE.Mesh(cableGeo, char));
   }
 
   if (!burning && i % 3 === 0) addCracks(THREE, group, w, h, d);
@@ -654,4 +695,4 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     },
   };
 }
-console.log("warzone NY v14 real-turns + sectors + runner cloth loaded");
+console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo loaded");
