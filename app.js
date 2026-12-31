@@ -1,5 +1,6 @@
 import { setupLook, makeIronMan, makeBattleOfNYEnvironment } from "./realism.js";
 import { makeRuin, makeWarzone } from "./warzone.js";
+import { createVolumetricBeam } from "./volumetric_beam.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -59,10 +60,9 @@ for (let i = 0; i < 42; i++) {
 const playerGroup = makeIronMan(THREE);
 const { bodyMat, accentMat, coreMat, armPivots } = playerGroup.userData;
 scene.add(playerGroup);
-const beam = addMesh(new THREE.CylinderGeometry(0.55, 0.55, 80, 12), basic(0x5ae6ff, { transparent: true, opacity: 0.78 }));
-beam.rotation.x = Math.PI / 2;
+const volBeam = createVolumetricBeam(THREE, scene);
 const ring = addMesh(new THREE.TorusGeometry(1, 0.14, 8, 28), basic(0x5ae6ff, { transparent: true, opacity: 0.85 }));
-beam.visible = ring.visible = false;
+ring.visible = false;
 
 let selected = SUITS[0], state = "menu", view = "3rd";
 let lastTime = performance.now(), menuTime = 0, score = 0, wave = 1, toSpawn = 0, spawnTimer = 0, mouseDown = false;
@@ -207,8 +207,8 @@ function clearCombat() {
   bullets = []; foeShots = []; enemies = []; particles = [];
   player.specialTimer = 0;
   player.empRadius = 0;
-  beam.visible = ring.visible = false;
-  beam.scale.set(1, 1, 1);
+  volBeam.setVisible(false);
+  ring.visible = false;
 }
 
 function startWave(n, autoSave) {
@@ -292,8 +292,8 @@ function gameOver() {
   player.crashMode = null;
   player.specialTimer = 0;
   player.empRadius = 0;
-  beam.visible = ring.visible = false;
-  beam.scale.set(1, 1, 1);
+  volBeam.setVisible(false);
+  ring.visible = false;
   saveBest();
   store(() => localStorage.removeItem(SAVE_KEY));
   show("hud", false);
@@ -381,8 +381,8 @@ function fireSpecial() {
   const type = selected.specialType;
   if (type === "flame" || type === "lance") {
     player.specialTimer = 0.55;
-    beam.material.color.setHex(type === "flame" ? 0xff6b35 : 0x5ae6ff);
-    beam.visible = true;
+    volBeam.configure(type);
+    volBeam.setVisible(true);
   } else if (type === "barrage") {
     const fwd = headingForward(worldHeadingYaw);
     for (let i = -2; i <= 2; i++) shoot(new THREE.SphereGeometry(0.45, 8, 8), 0xff9f43, player.x + i * 0.7, -2, fwd.x * 100 + i * 4.5, fwd.z * 100, 30, 1.8);
@@ -461,7 +461,7 @@ function triggerCrash(mode, b) {
   player.vx = 0;
   player.vy = 0;
   mouseDown = false;
-  beam.visible = false;
+  volBeam.setVisible(false);
   ring.visible = false;
   player.specialTimer = 0;
   player.empRadius = 0;
@@ -698,10 +698,19 @@ function update(dt) {
   if (player.specialTimer > 0) {
     player.specialTimer = Math.max(0, player.specialTimer - dt);
     const isFlame = selected.specialType === "flame";
-    const span = isFlame ? 21 : 42;
-    beam.position.set(player.x + fwd.x * span, player.y, fwd.z * span);
-    beam.rotation.set(Math.PI / 2, 0, -worldHeadingYaw);
-    beam.scale.set(isFlame ? 1.8 : 1, isFlame ? 1.8 : 1, isFlame ? 0.5 : 1);
+    const origin = new THREE.Vector3(
+      player.x + fwd.x * 1.6,
+      player.y + (view === "1st" ? 0.55 : 0.1),
+      fwd.z * 1.6
+    );
+    volBeam.update({
+      origin,
+      yaw: worldHeadingYaw,
+      length: isFlame ? 38 : 105,
+      width: isFlame ? 3.2 : 1.35,
+      dt,
+      time: performance.now() / 1000,
+    });
     const range = isFlame ? 38 : 110;
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
@@ -709,7 +718,7 @@ function update(dt) {
       const p = e.mesh.position;
       if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < e.radius + 2.4) e.hp -= 160 * dt;
     }
-    if (player.specialTimer <= 0) { beam.visible = false; beam.scale.set(1, 1, 1); }
+    if (player.specialTimer <= 0) volBeam.setVisible(false);
   }
   if (player.empRadius > 0) {
     player.empRadius += 42 * dt;
