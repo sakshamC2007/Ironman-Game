@@ -68,6 +68,21 @@ let lastTime = performance.now(), menuTime = 0, score = 0, wave = 1, toSpawn = 0
 let bullets = [], foeShots = [], enemies = [], particles = [];
 const player = {};
 const keys = new Set();
+let turnLockTimer = 0;
+
+function ensureJunctionBanner() {
+  let banner = $("junctionPrompt");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "junctionPrompt";
+    banner.style.cssText =
+      "position:fixed;top:22%;left:50%;transform:translateX(-50%);padding:10px 22px;" +
+      "background:rgba(15,20,25,0.82);border:1px solid #5ae6ff;border-radius:10px;" +
+      "color:#fff;font:700 18px system-ui,sans-serif;letter-spacing:0.08em;z-index:50;pointer-events:none;display:none;";
+    document.body.appendChild(banner);
+  }
+  return banner;
+}
 
 const store = (fn) => { try { return fn(); } catch { return null; } };
 const best = () => store(() => +localStorage.getItem(BEST_KEY)) || 0;
@@ -150,6 +165,7 @@ function begin(saved) {
   clearCombat();
   applySuit();
   score = saved?.score || 0;
+  turnLockTimer = 0;
   playerGroup.scale.setScalar(1);
   Object.assign(player, {
     x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashReason: "", crashTimer: 0, crashTarget: null,
@@ -179,6 +195,9 @@ function toMenu() {
   if (state === "paused") save();
   state = "menu";
   mouseDown = false;
+  turnLockTimer = 0;
+  const banner = $("junctionPrompt");
+  if (banner) banner.style.display = "none";
   player.crashMode = null;
   playerGroup.scale.setScalar(1);
   clearCombat();
@@ -196,6 +215,9 @@ function gameOver() {
   clearTimeout(player._crashFallback);
   state = "gameover";
   mouseDown = false;
+  turnLockTimer = 0;
+  const banner = $("junctionPrompt");
+  if (banner) banner.style.display = "none";
   player.crashMode = null;
   player.specialTimer = 0;
   player.empRadius = 0;
@@ -228,6 +250,17 @@ addEventListener("keydown", (e) => {
   if (state !== "playing" || player.falling || player.crashMode) return;
   if (k === "e") fireSpecial();
   if (k === "q") fireMissiles();
+  if (war.getJunctionState?.().active && turnLockTimer <= 0) {
+    if (k === "a" || k === "arrowleft") {
+      war.turn("left");
+      turnLockTimer = 0.35;
+      sfx.special();
+    } else if (k === "d" || k === "arrowright") {
+      war.turn("right");
+      turnLockTimer = 0.35;
+      sfx.special();
+    }
+  }
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => { keys.clear(); mouseDown = false; });
@@ -323,6 +356,8 @@ function updateHud() {
   const ready = player.specialCooldown <= 0 && player.energy >= selected.specialCost;
   text("specialStatus", ready ? "RDY" : player.specialCooldown > 0 ? `${player.specialCooldown.toFixed(1)}s` : "LOW");
   $("specialStatus").classList.toggle("ready", ready);
+  const j = war.getJunctionState?.();
+  if (j?.route) text("sectorText", j.route.toUpperCase());
 }
 
 function step(list, fn) {
@@ -470,8 +505,9 @@ function update(dt) {
   }
   nyEnv.update(dt, scrollSpeed, buildings);
 
+  turnLockTimer = Math.max(0, turnLockTimer - dt);
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
-  const dx = held("d", "arrowright") - held("a", "arrowleft");
+  const dx = turnLockTimer > 0 ? 0 : held("d", "arrowright") - held("a", "arrowleft");
   const dy = held("w", "arrowup") - held("s", "arrowdown");
   const boosting = keys.has("shift");
   const speed = selected.speed * (boosting ? 1.45 : 1);
@@ -511,6 +547,15 @@ function update(dt) {
     player.hp = Math.max(floor, player.hp - selected.maxHp * heatDamageFrac);
     player.regenLock = Math.max(player.regenLock || 0, 1.0);
     if (Math.random() < 0.08) sfx.hit();
+  }
+
+  const j = war.getJunctionState?.();
+  const banner = ensureJunctionBanner();
+  if (j?.active) {
+    banner.textContent = "◄ TURN LEFT (A / ◄)   |   TURN RIGHT (D / ►) ►";
+    banner.style.display = "block";
+  } else {
+    banner.style.display = "none";
   }
 
   player.shotPose = Math.max(0, (player.shotPose || 0) - dt);
