@@ -1,3 +1,5 @@
+import { createScorchedEmissiveMap } from "./emissive_maps.js";
+
 function seededRand(seed) {
   let s = (seed * 1664525 + 1013904223) >>> 0;
   return () => {
@@ -115,7 +117,6 @@ export function createMetalPBRMaterial(THREE, opts = {}) {
 // Shared PBR library for warzone props and architecture
 let cache = null;
 export function getWarzonePBRMaterials(THREE) {
-  import { createScorchedEmissiveMap } from "./emissive_maps.js"; 
   if (cache) return cache;
 
   const stoneMaps = createSurfaceMaps(THREE, {
@@ -181,6 +182,16 @@ export function getWarzonePBRMaterials(THREE) {
     clearcoat: 0.35,
   });
 
-  cache = { stone, char, tank, cab, glass, spireMetal };
+  const scorchMap = createScorchedEmissiveMap(THREE, { seed: 73, repeatX: 2, repeatY: 3 });
+  const burningEmissive = new THREE.MeshStandardMaterial({
+    color: 0x241916,
+    emissive: new THREE.Color(0xff5a1f),
+    emissiveMap: scorchMap,
+    emissiveIntensity: 1.2,
+    roughness: 0.78,
+    metalness: 0.25,
+  });
+
+  cache = { stone, char, tank, cab, glass, spireMetal, burningEmissive };
   return cache;
 }
