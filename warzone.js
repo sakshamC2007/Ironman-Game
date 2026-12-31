@@ -1,3 +1,4 @@
+import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
 import { getWarzonePBRMaterials } from "./pbr_materials.js";
 import { createRunnerCoatCloth } from "./runnerCloth.js";
 import {
@@ -39,6 +40,17 @@ function makeSkyTexture(THREE, topHex, midHex) {
 }
 
 function facade(THREE, wall, trim) {
+  const emissiveMap = createFacadeEmissiveMap(THREE, {
+  seed: wall.charCodeAt(1) * 17 + trim.charCodeAt(1),
+  litChance: 0.22,
+});
+return new THREE.MeshStandardMaterial({
+  map: t,
+  emissiveMap,
+  emissive: new THREE.Color(0xffffff),
+  emissiveIntensity: 0.65,
+  roughness: 0.85,
+});
   const t = canvas(THREE, 256, 512, (g) => {
     g.fillStyle = wall;
     g.fillRect(0, 0, 256, 512);
@@ -639,6 +651,15 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     getMapState,
     update(dt, speed, buildings = [], suit = null) {
       time += dt;
+      updateEmissivePulse(
+  {
+    beacon: assets(THREE).beacon,
+    burningEmissive: assets(THREE).burningEmissive,
+    facadeEmissives: assets(THREE).walls,
+  },
+  time,
+  SECTORS[sectorIndex].tint
+);
       junction.distance += speed * dt;
       if (junction.cooldown > 0) junction.cooldown = Math.max(0, junction.cooldown - dt);
 
