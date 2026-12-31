@@ -115,6 +115,7 @@ export function createMetalPBRMaterial(THREE, opts = {}) {
 // Shared PBR library for warzone props and architecture
 let cache = null;
 export function getWarzonePBRMaterials(THREE) {
+  import { createScorchedEmissiveMap } from "./emissive_maps.js"; 
   if (cache) return cache;
 
   const stoneMaps = createSurfaceMaps(THREE, {
