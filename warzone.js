@@ -118,7 +118,8 @@ function assets(THREE) {
   });
   return (shared = {
     walls: [facade(THREE, "#8a4a38", "#c9bba4"), facade(THREE, "#b3a58c", "#d8d0bf"),
-      facade(THREE, "#6e6a66", "#a9a49b"), facade(THREE, "#5d3a30", "#9d8f7c")],
+      facade(THREE, "#6e6a66", "#a9a49b"), facade(THREE, "#5d3a30", "#9d8f7c"),
+      facade(THREE, "#4f6473", "#9fb0bb"), facade(THREE, "#a07c52", "#d9c7a3"), facade(THREE, "#586257", "#a3aa98")],
     char: flat(0x1b1716), tank: flat(0x5a3d28), cab: flat(0xd9a51c), stone: flat(0x8c8678),
   });
 }
@@ -188,7 +189,7 @@ export function makeRuin(THREE, i) {
   }
 
   Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters,
-    fall: burning ? { pivot, top, base, h } : null });
+    fall: burning && i % 12 < 2 ? { pivot, top, base, h } : null });
   return group;
 }
 
@@ -199,7 +200,7 @@ function topple(b) {
   const out = -Math.sign(b.position.x), edge = (out * b.userData.width) / 2;
   const t = Math.min(1, Math.max(0, (b.position.z + 110) / 85));
   const drop = Math.max(0, (t - 0.3) / 0.7);
-  f.pivot.position.set(edge, f.base - drop * drop * (f.h + 10), 0);
+  f.pivot.position.set(edge + out * Math.min(1, drop * 2) * b.userData.width, f.base - drop * drop * (f.h + 10), 0); // clear of its own base
   f.top.position.x = -edge;
   f.pivot.rotation.z = -out * (0.06 + 0.35 * Math.min(1, t * 2)); // too small to reach across
   f.pivot.visible = t < 1; // gone once it has hit the ground
@@ -364,4 +365,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v7 loaded");
+console.log("warzone NY v8 loaded");
