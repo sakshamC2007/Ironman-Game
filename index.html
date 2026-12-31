@@ -1,118 +1,96 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Iron Legion 3D — Battle of NY</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #121820; color: #eef3f7; font-family: system-ui, -apple-system, sans-serif; }
-    #canvasHost { position: fixed; inset: 0; }
-    .hidden { display: none !important; }
-    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
-    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; padding: 14px 18px; gap: 12px; }
-    .bars { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
-    .bar-box { background: rgba(15, 22, 29, 0.78); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 7px 10px; }
-    .bar-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 5px; }
-    .bar-track { height: 8px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
-    #hpFill { background: linear-gradient(90deg, #e0533c, #f29f4b); }
-    #energyFill { background: linear-gradient(90deg, #2bb3e6, #7ef9ff); }
-    .stats { display: flex; gap: 10px; }
-    .stat { background: rgba(15, 22, 29, 0.78); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 7px 12px; text-align: center; min-width: 82px; }
-    .stat span { display: block; font-size: 10px; opacity: 0.72; letter-spacing: 0.08em; }
-    .stat strong { font-size: 16px; }
-    .weapons { display: flex; gap: 8px; }
-    .pill { background: rgba(15, 22, 29, 0.78); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 7px 11px; font-size: 12px; font-weight: 700; }
-    .pill .ready { color: #7ef9ff; }
-    #fpvOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 15; border: 2px solid rgba(90, 230, 255, 0.25); box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.45); }
-    .reticle { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); border: 1.5px solid rgba(126, 249, 255, 0.8); border-radius: 50%; }
-    .overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(10, 15, 20, 0.74); backdrop-filter: blur(6px); }
-    .panel { width: min(760px, 92vw); background: rgba(19, 27, 35, 0.95); border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 26px; }
-    .panel h1 { font-size: 28px; letter-spacing: 0.06em; margin-bottom: 6px; }
-    .panel p { opacity: 0.82; font-size: 14px; margin-bottom: 16px; }
-    .suit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
-    .suit-card { text-align: left; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 12px; color: inherit; cursor: pointer; }
-    .suit-card.selected { border-color: #7ef9ff; background: rgba(90, 230, 255, 0.12); }
-    .suit-swatch { height: 8px; border-radius: 999px; margin-bottom: 8px; }
-    .suit-name { font-weight: 800; font-size: 15px; }
-    .suit-special { font-size: 12px; color: #7ef9ff; margin: 2px 0 6px; }
-    .suit-desc { font-size: 12px; opacity: 0.8; line-height: 1.35; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-    button { border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 700; cursor: pointer; }
-    .btn-primary { background: #e8b34b; color: #16181c; }
-    .btn-secondary { background: rgba(255,255,255,0.14); color: #fff; }
-    .banner { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(232,179,75,0.16); color: #ffd98a; font-size: 13px; font-weight: 700; }
-    .gameover-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 18px; }
-  </style>
+  <title>Kestrel Legion 3D</title>
+  <link rel="stylesheet" href="./style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
-  <div id="canvasHost"></div>
-  <div id="fpvOverlay" class="hidden"><div class="reticle"></div></div>
+  <div id="game-shell">
+    <div id="canvasHost"></div>
 
-  <div id="hud" class="hidden">
-    <div class="hud-top">
-      <div class="bars">
-        <div class="bar-box">
+    <div id="fpvOverlay" class="fpv-overlay hidden">
+      <div class="visor-frame top"></div>
+      <div class="visor-frame bottom"></div>
+      <div class="visor-reticle">
+        <div class="ring"></div>
+        <div class="crosshair-h"></div>
+        <div class="crosshair-v"></div>
+      </div>
+      <div class="visor-tag">OPTIC LINK // 1ST PERSON</div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="bar-group">
           <div class="bar-label"><span id="hudSuitName">FORGE</span><span id="hpText">100%</span></div>
-          <div class="bar-track"><div id="hpFill" class="bar-fill"></div></div>
+          <div class="bar-track"><div id="hpFill" class="bar-fill hp"></div></div>
         </div>
-        <div class="bar-box">
+        <div class="bar-group">
           <div class="bar-label"><span>CORE ENERGY</span><span id="energyText">100%</span></div>
-          <div class="bar-track"><div id="energyFill" class="bar-fill"></div></div>
+          <div class="bar-track"><div id="energyFill" class="bar-fill energy"></div></div>
         </div>
       </div>
-      <div class="stats">
-        <div class="stat"><span>SECTOR</span><strong id="sectorText">AVENGERS</strong></div>
-        <div class="stat"><span>WAVE</span><strong id="waveText">1</strong></div>
-        <div class="stat"><span>SCORE</span><strong id="scoreText">0</strong></div>
-        <div class="stat"><span>VIEW [V]</span><strong id="viewText">3RD</strong></div>
+      <div class="hud-center">
+        <div class="stat-pill"><span class="label">WAVE</span><span id="waveText" class="value">1</span></div>
+        <div class="stat-pill"><span class="label">SCORE</span><span id="scoreText" class="value">0</span></div>
+        <div class="stat-pill"><span class="label">VIEW [V]</span><span id="viewText" class="value small">3RD</span></div>
       </div>
-      <div class="weapons">
-        <div class="pill">Q MISSILES <span id="missileCount">6</span></div>
-        <div class="pill">E/RMB <span id="hudSpecialName">FLAMETHROWER</span> <span id="specialStatus" class="ready">RDY</span></div>
-      </div>
-    </div>
-  </div>
-
-  <div id="startScreen" class="overlay">
-    <div class="panel">
-      <h1>IRON LEGION 3D</h1>
-      <p>WASD / Arrows: Fly · Shift: Boost · LMB: Repulsor · Q: Missiles · E / RMB: <span id="menuSpecialLabel">Flamethrower</span> · V: Camera · P: Pause · At junctions: A/◄ Left, D/► Right.</p>
-      <div id="highScoreBanner" class="banner hidden"></div>
-      <div id="suitGrid" class="suit-grid"></div>
-      <div class="actions">
-        <button id="continueBtn" class="btn-secondary hidden">CONTINUE</button>
-        <button id="startBtn" class="btn-primary">LAUNCH</button>
+      <div class="hud-right">
+        <div class="ability"><span class="key">Q</span><span class="name">MISSILES</span><span id="missileCount" class="badge">6</span></div>
+        <div class="ability"><span class="key">E / RMB</span><span id="hudSpecialName" class="name">FLAMETHROWER</span><span id="specialStatus" class="badge ready">RDY</span></div>
       </div>
     </div>
-  </div>
 
-  <div id="pauseScreen" class="overlay hidden">
-    <div class="panel">
-      <h1>PAUSED</h1>
-      <p>Flight telemetry held.</p>
-      <div class="actions">
-        <button id="resumeBtn" class="btn-primary">RESUME</button>
-        <button id="toggleViewPauseBtn" class="btn-secondary">SWITCH CAMERA</button>
-        <button id="quitToMenuBtn" class="btn-secondary">ARMORY</button>
+    <div id="startScreen" class="overlay menu-overlay">
+      <div class="panel launch-panel">
+        <p class="eyebrow">LEGION HANGAR // 3D FLIGHT SIM</p>
+        <h1>KESTREL LEGION</h1>
+        <p class="subtitle">Select your armor. Press <strong>V</strong> in flight to switch between 1st-Person and 3rd-Person views.</p>
+        <div id="suitGrid" class="suit-grid"></div>
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> Flight</div>
+          <div><kbd>V</kbd> 1st / 3rd View</div>
+          <div><kbd>SHIFT</kbd> Boost</div>
+          <div><kbd>LMB</kbd> Pulse Cannons</div>
+          <div><kbd>E</kbd> / <kbd>RMB</kbd> <span id="menuSpecialLabel">Flamethrower</span></div>
+          <div><kbd>Q</kbd> Missiles</div>
+        </div>
+        <p id="highScoreBanner" class="high-score-banner hidden"></p>
+        <div class="btn-row">
+          <button id="continueBtn" class="btn-primary hidden">CONTINUE</button>
+          <button id="startBtn" class="btn-primary">LAUNCH</button>
+        </div>
       </div>
     </div>
-  </div>
 
-  <div id="gameOverScreen" class="overlay hidden">
-    <div class="panel">
-      <h1>MISSION FAILED</h1>
-      <p id="crashReason">ARMOR OFFLINE</p>
-      <div class="gameover-grid">
-        <div class="stat"><span>SCORE</span><strong id="finalScore">0</strong></div>
-        <div class="stat"><span>BEST</span><strong id="finalBest">0</strong></div>
-        <div class="stat"><span>WAVE</span><strong id="finalWave">1</strong></div>
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="panel compact">
+        <p class="eyebrow">PROGRESS SAVED</p>
+        <h2>PAUSED</h2>
+        <div class="btn-row stacked">
+          <button id="resumeBtn" class="btn-primary">RESUME</button>
+          <button id="toggleViewPauseBtn" class="btn-secondary">SWITCH VIEW (1ST / 3RD)</button>
+          <button id="quitToMenuBtn" class="btn-secondary">HANGAR &amp; MENU</button>
+        </div>
       </div>
-      <div class="actions">
-        <button id="restartBtn" class="btn-primary">REDEPLOY</button>
-        <button id="backToArmoryBtn" class="btn-secondary">CHANGE SUIT</button>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="panel compact">
+        <p class="eyebrow">ARMOR OFFLINE</p>
+        <h2>MISSION FAILED</h2>
+        <div class="final-stats">
+          <div><span>SCORE</span><strong id="finalScore">0</strong></div>
+          <div><span>BEST</span><strong id="finalBest">0</strong></div>
+          <div><span>WAVE</span><strong id="finalWave">1</strong></div>
+        </div>
+        <div class="btn-row">
+          <button id="restartBtn" class="btn-primary">REDEPLOY</button>
+          <button id="backToArmoryBtn" class="btn-secondary">CHANGE SUIT</button>
+        </div>
       </div>
     </div>
   </div>
