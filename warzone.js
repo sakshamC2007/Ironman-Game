@@ -1,4 +1,3 @@
-import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
 import { getWarzonePBRMaterials } from "./pbr_materials.js";
 import { createRunnerCoatCloth } from "./runnerCloth.js";
 import {
@@ -7,6 +6,7 @@ import {
   makeLathedProfileGeometry,
   makeSaggingCableGeometry,
 } from "./procedural_geo.js";
+import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -40,17 +40,6 @@ function makeSkyTexture(THREE, topHex, midHex) {
 }
 
 function facade(THREE, wall, trim) {
-  const emissiveMap = createFacadeEmissiveMap(THREE, {
-  seed: wall.charCodeAt(1) * 17 + trim.charCodeAt(1),
-  litChance: 0.22,
-});
-return new THREE.MeshStandardMaterial({
-  map: t,
-  emissiveMap,
-  emissive: new THREE.Color(0xffffff),
-  emissiveIntensity: 0.65,
-  roughness: 0.85,
-});
   const t = canvas(THREE, 256, 512, (g) => {
     g.fillStyle = wall;
     g.fillRect(0, 0, 256, 512);
@@ -72,7 +61,19 @@ return new THREE.MeshStandardMaterial({
     }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+
+  const emissiveMap = createFacadeEmissiveMap(THREE, {
+    seed: wall.charCodeAt(1) * 17 + trim.charCodeAt(1),
+    litChance: 0.22,
+  });
+
+  return new THREE.MeshStandardMaterial({
+    map: t,
+    emissiveMap,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.65,
+    roughness: 0.85,
+  });
 }
 
 function softDot(THREE, rough) {
@@ -157,6 +158,7 @@ function assets(THREE) {
     stone: pbr.stone,
     glass: pbr.glass,
     spireMetal: pbr.spireMetal,
+    burningEmissive: pbr.burningEmissive,
     beacon: new THREE.MeshBasicMaterial({ color: 0x5ae6ff }),
   });
 }
@@ -248,7 +250,7 @@ function collapsedTower(THREE, wall, i, w, d) {
 }
 
 export function makeRuin(THREE, i) {
-  const { walls, char, tank, stone } = assets(THREE);
+  const { walls, char, tank, stone, burningEmissive } = assets(THREE);
   const wall = walls[i % walls.length];
   const falls = false;
   const w = rand(8, 11), h = falls ? 30 : rand(30, 46), d = rand(8, 10.5);
@@ -278,7 +280,7 @@ export function makeRuin(THREE, i) {
     box(THREE, group, wall, w * 0.3, gap, d * 0.3, rand(-0.2, 0.2) * w, y0 + gap / 2, -d * 0.3);
     for (let n = 0; n < 14; n++) {
       const size = rand(0.6, 1.8), y = n % 2 ? y0 : y0 + gap;
-      box(THREE, group, n % 3 ? wall : char, size, size, size, rand(-0.5, 0.5) * w, y, d / 2 - 0.3)
+      box(THREE, group, n % 3 ? wall : (burningEmissive || char), size, size, size, rand(-0.5, 0.5) * w, y, d / 2 - 0.3)
         .rotation.set(rand(0, 1), rand(0, 1), rand(0, 1));
     }
     for (const z of [-0.3, 0, 0.3]) emitters.push({ side: true, y: y0 + 0.5, z: z * d });
@@ -652,17 +654,71 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     update(dt, speed, buildings = [], suit = null) {
       time += dt;
       updateEmissivePulse(
-  {
-    beacon: assets(THREE).beacon,
-    burningEmissive: assets(THREE).burningEmissive,
-    facadeEmissives: assets(THREE).walls,
-  },
-  time,
-  SECTORS[sectorIndex].tint
-);
+        {
+          beacon: assets(THREE).beacon,
+          burningEmissive: assets(THREE).burningEmissive,
+          facadeEmissives: assets(THREE).walls,
+        },
+        time,
+        SECTORS[sectorIndex].tint
+      );
+
       junction.distance += speed * dt;
       if (junction.cooldown > 0) junction.cooldown = Math.max(0, junction.cooldown - dt);
 
       if (!junction.active && junction.distance >= junction.interval && speed > 1) {
         junction.distance = 0;
         junction.active = true;
+        junction.timer = 3.2;
+      }
+      if (junction.active) {
+        junction.timer -= dt;
+        if (junction.timer <= 0) {
+          junction.active = false;
+          junction.cooldown = 2.0;
+        }
+      }
+
+      const prevYaw = headingYaw;
+      headingYaw += (targetYaw - headingYaw) * Math.min(1, dt * 6.5);
+      deltaYaw = headingYaw - prevYaw;
+
+      if (turnBlend > 0) {
+        turnBlend = Math.max(0, turnBlend - dt * 1.6);
+        const bank = Math.sin(turnBlend * Math.PI) * 0.14 * turnDir;
+        for (const group of Object.values(skylines)) group.rotation.z = bank;
+      }
+
+      if (road) road.material.map.offset.y += (speed * dt * 14) / 520;
+      paving.offset.y += (speed * dt * 35) / 520;
+      for (const b of buildings) {
+        if (!b.userData.placed) {
+          b.position.x = Math.sign(b.position.x || 1) * (12.5 + b.userData.width / 2);
+          b.position.z = 24 - b.userData.slot * (239 / 21);
+          b.userData.placed = true;
+        }
+        emit(b, dt);
+      }
+      for (const m of distant) emit(m, dt);
+      for (const car of moving) {
+        car.position.z += speed * dt;
+        if (car.position.z > 20) car.position.z -= 216;
+        emit(car, dt);
+      }
+      for (const p of people) {
+        const z = p.person.position;
+        z.z += (speed + p.run) * dt;
+        if (z.z > 20) z.z -= 216;
+        if (z.z < -196) z.z += 216;
+        p.legs[0].rotation.x = Math.sin(time * 12 + p.run) * 0.7;
+        p.legs[1].rotation.x = -p.legs[0].rotation.x;
+        if (z.z > -95 && z.z < 25) {
+          p.coat?.update(dt, { speed, runSpeed: p.run, time });
+        }
+      }
+      simulate(smoke, true, dt, speed, suit);
+      return simulate(fire, false, dt, speed, suit) ? 0.05 * dt : 0;
+    },
+  };
+}
+console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo + PBR + emissives loaded");
