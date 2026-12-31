@@ -148,7 +148,7 @@ export function makeRuin(THREE, i) {
   const w = rand(8, 12), h = rand(30, 46), d = rand(8, 12);
   const group = new THREE.Group();
   const emitters = [];
-  const burning = i % 2 === 0;
+  const burning = i % 4 < 2; // your code alternates sides, so this covers both
   const y0 = burning ? h * rand(0.4, 0.55) : h;
   const gap = 5;
   box(THREE, group, wall, w, y0, d, 0, y0 / 2, 0);
@@ -188,19 +188,21 @@ export function makeRuin(THREE, i) {
   }
 
   Object.assign(group.userData, { width: w, height: h, depth: d, hasHole: false, emitters,
-    fall: burning ? { pivot, top } : null });
+    fall: burning ? { pivot, top, base, h } : null });
   return group;
 }
 
-// The broken top leans, then crashes over the street as you get close
+// The broken top leans a little, then drops straight down into the street
 function topple(b) {
   const f = b.userData.fall;
   if (!f) return;
   const out = -Math.sign(b.position.x), edge = (out * b.userData.width) / 2;
-  const t = Math.min(1, Math.max(0, (b.position.z + 80) / 65));
-  f.pivot.position.x = edge; // hinge on the street side
+  const t = Math.min(1, Math.max(0, (b.position.z + 110) / 85));
+  const drop = Math.max(0, (t - 0.3) / 0.7);
+  f.pivot.position.set(edge, f.base - drop * drop * (f.h + 10), 0);
   f.top.position.x = -edge;
-  f.pivot.rotation.z = -out * (0.1 + t * t * 1.25);
+  f.pivot.rotation.z = -out * (0.06 + 0.35 * Math.min(1, t * 2)); // too small to reach across
+  f.pivot.visible = t < 1; // gone once it has hit the ground
 }
 
 export function makeWarzone(THREE, scene) {
@@ -362,4 +364,4 @@ export function makeWarzone(THREE, scene) {
     },
   };
 }
-console.log("warzone NY v6 loaded");
+console.log("warzone NY v7 loaded");
