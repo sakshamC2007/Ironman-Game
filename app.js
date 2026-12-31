@@ -79,86 +79,7 @@ let lastTime = performance.now(), menuTime = 0, score = 0, wave = 1, toSpawn = 0
 let bullets = [], foeShots = [], enemies = [], particles = [];
 const player = {};
 const keys = new Set();
-let turnLockTimer = 0;
-let worldHeadingYaw = 0;
-
-function ensureJunctionBanner() {
-  let banner = $("junctionPrompt");
-  if (!banner) {
-    banner = document.createElement("div");
-    banner.id = "junctionPrompt";
-    banner.style.cssText =
-      "position:fixed;top:22%;left:50%;transform:translateX(-50%);padding:10px 22px;" +
-      "background:rgba(15,20,25,0.82);border:1px solid #5ae6ff;border-radius:10px;" +
-      "color:#fff;font:700 18px system-ui,sans-serif;letter-spacing:0.08em;z-index:50;pointer-events:none;display:none;";
-    document.body.appendChild(banner);
-  }
-  return banner;
-}
-
-function ensureMinimap() {
-  let c = $("miniMap");
-  if (!c) {
-    c = document.createElement("canvas");
-    c.id = "miniMap";
-    c.width = 116;
-    c.height = 116;
-    c.style.cssText =
-      "position:fixed;right:16px;bottom:16px;width:116px;height:116px;border-radius:12px;" +
-      "border:1px solid rgba(90,230,255,0.45);box-shadow:0 10px 28px rgba(0,0,0,0.45);" +
-      "z-index:45;pointer-events:none;display:none;";
-    document.body.appendChild(c);
-  }
-  return c;
-}
-
-function drawMinimap(mapState) {
-  const c = ensureMinimap();
-  if (state !== "playing" || !mapState) {
-    c.style.display = "none";
-    return;
-  }
-  c.style.display = "block";
-  const g = c.getContext("2d");
-  const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = "rgba(12, 18, 24, 0.84)";
-  g.fillRect(0, 0, w, h);
-
-  const pct = clamp((mapState.distance || 0) / Math.max(1, mapState.interval || 420), 0, 1);
-  g.fillStyle = "rgba(90,230,255,0.2)";
-  g.fillRect(8, h - 10, (w - 16) * pct, 4);
-
-  g.strokeStyle = mapState.junctionActive ? "#5ae6ff" : "rgba(232, 179, 75, 0.6)";
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(cx, h - 18);
-  g.lineTo(cx, 20);
-  if (mapState.junctionActive) {
-    g.moveTo(18, cy - 10);
-    g.lineTo(w - 18, cy - 10);
-  }
-  g.stroke();
-
-  g.fillStyle = "#dce8f0";
-  g.font = "700 9px system-ui,sans-serif";
-  g.textAlign = "center";
-  g.fillText(mapState.label || "NYC", cx, 13);
-
-  const yawDiff = mapState.targetYaw - mapState.headingYaw;
-  g.save();
-  g.translate(cx, cy + 8);
-  g.rotate(clamp(yawDiff, -Math.PI / 2, Math.PI / 2));
-  g.fillStyle = mapState.tint ? `#${mapState.tint.toString(16).padStart(6, "0")}` : "#ff6b35";
-  g.beginPath();
-  g.moveTo(0, -12);
-  g.lineTo(9, 10);
-  g.lineTo(0, 5);
-  g.lineTo(-9, 10);
-  g.closePath();
-  g.fill();
-  g.restore();
-}
+const worldHeadingYaw = 0;
 
 const store = (fn) => { try { return fn(); } catch { return null; } };
 const best = () => store(() => +localStorage.getItem(BEST_KEY)) || 0;
@@ -241,8 +162,6 @@ function begin(saved) {
   clearCombat();
   applySuit();
   score = saved?.score || 0;
-  turnLockTimer = 0;
-  worldHeadingYaw = 0;
   playerGroup.scale.setScalar(1);
   Object.assign(player, {
     x: 0, y: 0, vx: 0, vy: 0, falling: false, crashMode: null, crashReason: "", crashTimer: 0, crashTarget: null,
@@ -275,11 +194,6 @@ function toMenu() {
   if (state === "paused") save();
   state = "menu";
   mouseDown = false;
-  turnLockTimer = 0;
-  const banner = $("junctionPrompt");
-  if (banner) banner.style.display = "none";
-  const mapCanvas = $("miniMap");
-  if (mapCanvas) mapCanvas.style.display = "none";
   player.crashMode = null;
   playerGroup.scale.setScalar(1);
   clearCombat();
@@ -299,11 +213,6 @@ function gameOver() {
   clearTimeout(player._crashFallback);
   state = "gameover";
   mouseDown = false;
-  turnLockTimer = 0;
-  const banner = $("junctionPrompt");
-  if (banner) banner.style.display = "none";
-  const mapCanvas = $("miniMap");
-  if (mapCanvas) mapCanvas.style.display = "none";
   player.crashMode = null;
   player.specialTimer = 0;
   player.empRadius = 0;
@@ -336,17 +245,6 @@ addEventListener("keydown", (e) => {
   if (state !== "playing" || player.falling || player.crashMode) return;
   if (k === "e") fireSpecial();
   if (k === "q") fireMissiles();
-  if (war.getJunctionState?.().active && turnLockTimer <= 0) {
-    if (k === "a" || k === "arrowleft") {
-      war.turn("left");
-      turnLockTimer = 0.45;
-      sfx.special();
-    } else if (k === "d" || k === "arrowright") {
-      war.turn("right");
-      turnLockTimer = 0.45;
-      sfx.special();
-    }
-  }
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => { keys.clear(); mouseDown = false; });
@@ -522,8 +420,6 @@ function updateCrash(dt) {
 }
 
 function checkBuildingCollisions(prevZMap) {
-  const mapState = war.getMapState?.();
-  if ((mapState?.turnBlend || 0) > 0.35) return false;
   for (const b of buildings) {
     const ud = b.userData;
     const prevZ = prevZMap.get(b) ?? b.position.z;
@@ -607,9 +503,8 @@ function update(dt) {
   }
   nyEnv.update(dt, scrollSpeed, buildings);
 
-  turnLockTimer = Math.max(0, turnLockTimer - dt);
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
-  const dx = turnLockTimer > 0 ? 0 : held("d", "arrowright") - held("a", "arrowleft");
+  const dx = held("d", "arrowright") - held("a", "arrowleft");
   const dy = held("w", "arrowup") - held("s", "arrowdown");
   const boosting = keys.has("shift");
   const speed = selected.speed * (boosting ? 1.45 : 1);
@@ -651,25 +546,13 @@ function update(dt) {
     if (Math.random() < 0.08) sfx.hit();
   }
 
-  const mapState = war.getMapState?.();
-  worldHeadingYaw = mapState?.headingYaw ?? worldHeadingYaw;
-  drawMinimap(mapState);
-
-  const banner = ensureJunctionBanner();
-  if (mapState?.junctionActive) {
-    banner.textContent = "◄ TURN LEFT (A / ◄)   |   TURN RIGHT (D / ►) ►";
-    banner.style.display = "block";
-  } else {
-    banner.style.display = "none";
-  }
-
   player.shotPose = Math.max(0, (player.shotPose || 0) - dt);
   const usingCoreEnergy = player.specialTimer > 0 || player.empRadius > 0;
   const targetPitch = usingCoreEnergy ? 0.04 : -Math.PI * 0.46 + dy * 0.22;
 
   playerGroup.position.set(player.x, player.y, 0);
   playerGroup.rotation.order = "YXZ";
-  playerGroup.rotation.y = worldHeadingYaw + (usingCoreEnergy ? 0 : -dx * 0.25);
+  playerGroup.rotation.y = usingCoreEnergy ? 0 : -dx * 0.25;
   playerGroup.rotation.x = lerp(playerGroup.rotation.x, targetPitch, Math.min(1, dt * 10));
   playerGroup.rotation.z = lerp(playerGroup.rotation.z, -player.vx * 0.025 + fumbleX * 0.04, Math.min(1, dt * 7));
 
