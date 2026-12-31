@@ -127,25 +127,26 @@ function pushAway(p, suit, dt) {
 
 let shared;
 function assets(THREE) {
+  if (shared) return shared;
   const pbr = getWarzonePBRMaterials(THREE);
-return (shared = {
-  walls: [
-    facade(THREE, "#8a4a38", "#c9bba4"),
-    facade(THREE, "#b3a58c", "#d8d0bf"),
-    facade(THREE, "#6e6a66", "#a9a49b"),
-    facade(THREE, "#5d3a30", "#9d8f7c"),
-    facade(THREE, "#4f6473", "#9fb0bb"),
-    facade(THREE, "#a07c52", "#d9c7a3"),
-    facade(THREE, "#586257", "#a3aa98"),
-  ],
-  char: pbr.char,
-  tank: pbr.tank,
-  cab: pbr.cab,
-  stone: pbr.stone,
-  glass: pbr.glass,
-  spireMetal: pbr.spireMetal,
-  beacon: new THREE.MeshBasicMaterial({ color: 0x5ae6ff }),
-});
+  return (shared = {
+    walls: [
+      facade(THREE, "#8a4a38", "#c9bba4"),
+      facade(THREE, "#b3a58c", "#d8d0bf"),
+      facade(THREE, "#6e6a66", "#a9a49b"),
+      facade(THREE, "#5d3a30", "#9d8f7c"),
+      facade(THREE, "#4f6473", "#9fb0bb"),
+      facade(THREE, "#a07c52", "#d9c7a3"),
+      facade(THREE, "#586257", "#a3aa98"),
+    ],
+    char: pbr.char,
+    tank: pbr.tank,
+    cab: pbr.cab,
+    stone: pbr.stone,
+    glass: pbr.glass,
+    spireMetal: pbr.spireMetal,
+    beacon: new THREE.MeshBasicMaterial({ color: 0x5ae6ff }),
+  });
 }
 
 function scaleWindows(geo, w, h, d) {
@@ -198,8 +199,7 @@ function addCracks(THREE, group, w, h, d) {
 
 function collapsedTower(THREE, wall, i, w, d) {
   const { char, stone, spireMetal } = assets(THREE);
-// ...
-const spire = new THREE.Mesh(spireGeo, spireMetal);
+  const group = new THREE.Group();
   const h = rand(6, 10);
   box(THREE, group, wall, w, h, d, 0, h / 2, 0);
   for (let n = 0; n < 16; n++) {
@@ -214,7 +214,7 @@ const spire = new THREE.Mesh(spireGeo, spireMetal);
   }
 
   const spireGeo = makeLathedProfileGeometry(THREE, [[2.2, 0], [1.6, 2.5], [0.7, 5.5], [0.08, 9.5]], 10);
-  const spire = new THREE.Mesh(spireGeo, char);
+  const spire = new THREE.Mesh(spireGeo, spireMetal);
   spire.position.set(0, h * 0.65, 0);
   spire.rotation.z = rand(-0.22, 0.22);
   group.add(spire);
@@ -645,56 +645,3 @@ export function makeWarzone(THREE, scene, sunLight = null) {
       if (!junction.active && junction.distance >= junction.interval && speed > 1) {
         junction.distance = 0;
         junction.active = true;
-        junction.timer = 3.2;
-      }
-      if (junction.active) {
-        junction.timer -= dt;
-        if (junction.timer <= 0) {
-          junction.active = false;
-          junction.cooldown = 2.0;
-        }
-      }
-
-      const prevYaw = headingYaw;
-      headingYaw += (targetYaw - headingYaw) * Math.min(1, dt * 6.5);
-      deltaYaw = headingYaw - prevYaw;
-
-      if (turnBlend > 0) {
-        turnBlend = Math.max(0, turnBlend - dt * 1.6);
-        const bank = Math.sin(turnBlend * Math.PI) * 0.14 * turnDir;
-        for (const group of Object.values(skylines)) group.rotation.z = bank;
-      }
-
-      if (road) road.material.map.offset.y += (speed * dt * 14) / 520;
-      paving.offset.y += (speed * dt * 35) / 520;
-      for (const b of buildings) {
-        if (!b.userData.placed) {
-          b.position.x = Math.sign(b.position.x || 1) * (12.5 + b.userData.width / 2);
-          b.position.z = 24 - b.userData.slot * (239 / 21);
-          b.userData.placed = true;
-        }
-        emit(b, dt);
-      }
-      for (const m of distant) emit(m, dt);
-      for (const car of moving) {
-        car.position.z += speed * dt;
-        if (car.position.z > 20) car.position.z -= 216;
-        emit(car, dt);
-      }
-      for (const p of people) {
-        const z = p.person.position;
-        z.z += (speed + p.run) * dt;
-        if (z.z > 20) z.z -= 216;
-        if (z.z < -196) z.z += 216;
-        p.legs[0].rotation.x = Math.sin(time * 12 + p.run) * 0.7;
-        p.legs[1].rotation.x = -p.legs[0].rotation.x;
-        if (z.z > -95 && z.z < 25) {
-          p.coat?.update(dt, { speed, runSpeed: p.run, time });
-        }
-      }
-      simulate(smoke, true, dt, speed, suit);
-      return simulate(fire, false, dt, speed, suit) ? 0.05 * dt : 0;
-    },
-  };
-}
-console.log("warzone NY v14 real-turns + sectors + runner cloth + procedural geo loaded");
