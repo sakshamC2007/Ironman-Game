@@ -212,6 +212,7 @@ function makeVehicle(THREE, index, charMat, stoneMat, glassMat, burningMat, forc
     : paintMat;
 
   const car = new THREE.Group();
+  car.userData.isTrafficVehicle = true;
   box(THREE, car, paintMat, 2.25, 0.78, 4.45, 0, 0.78, 0);
   const cabin = box(THREE, car, trimMat, 1.92, 0.68, 2.15, 0, 1.48, 0.12);
   const tint = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.54, 1.95), glassMat);
@@ -558,12 +559,14 @@ export function makeWarzone(THREE, scene, sunLight = null) {
   applySectorTheme();
 
   const moving = [];
+  const avenueCars = [];
   for (let i = 0; i < 24; i++) {
     const car = makeVehicle(THREE, i, char, stone, glass, burningEmissive, i % 6 === 0);
     car.position.set(pick([-6, -2.8, 2.8, 6]), -18, -i * 9);
     car.rotation.y = rand(-0.6, 0.6);
     scene.add(car);
     moving.push(car);
+    avenueCars.push(car);
   }
 
   const env = scene.getObjectByName("nyWarzoneEnv");
@@ -777,6 +780,9 @@ export function makeWarzone(THREE, scene, sunLight = null) {
     getJunctionState() {
       const s = SECTORS[sectorIndex];
       return { active: false, route: s.route, label: s.label };
+    },
+    getCarBoxes() {
+      return avenueCars.map((c) => ({ x: c.position.x, z: c.position.z, r: 3.1 }));
     },
     getMapState,
     update(dt, speed, buildings = [], suit = null) {
