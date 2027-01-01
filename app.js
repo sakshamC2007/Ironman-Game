@@ -296,8 +296,8 @@ function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.28
 function firePrimary() {
   if (player.fireCooldown > 0 || player.energy <= 0) return;
   player.fireCooldown = selected.fireCooldown;
-  player.energy = Math.max(0, player.energy - 2);
-  player.regenLock = Math.max(player.regenLock || 0, 1.5);
+  player.energy = Math.max(0, player.energy - 4.5);
+  player.regenLock = Math.max(player.regenLock || 0, 2.0);
   player.shotPose = 0.28;
   sfx.shot();
   const fwd = headingForward(worldHeadingYaw);
@@ -308,7 +308,7 @@ function fireSpecial() {
   if (player.specialCooldown > 0 || player.energy < selected.specialCost) return;
   player.energy -= selected.specialCost;
   player.specialCooldown = selected.specialCooldown;
-  player.regenLock = Math.max(player.regenLock || 0, 1.5);
+  player.regenLock = Math.max(player.regenLock || 0, 2.0);
   sfx.special();
   const type = selected.specialType;
   if (type === "flame" || type === "lance") {
@@ -334,7 +334,7 @@ function fireMissiles() {
   if (player.missiles <= 0 || !enemies.length) return;
   const salvo = Math.min(2, player.missiles);
   player.missiles -= salvo;
-  player.regenLock = Math.max(player.regenLock || 0, 1.5);
+  player.regenLock = Math.max(player.regenLock || 0, 2.0);
   sfx.missile();
   const fwd = headingForward(worldHeadingYaw);
   for (let i = 0; i < salvo; i++) {
@@ -517,9 +517,13 @@ function update(dt) {
   const speed = selected.speed * 0.78 * (boosting ? 1.35 : 1);
 
   player.regenLock = Math.max(0, (player.regenLock || 0) - dt);
-  const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q");
-  if (boosting) player.energy = Math.max(0, player.energy - 18 * dt);
-  else if (!anyActionHeld && player.regenLock <= 0) player.energy = Math.min(100, player.energy + 1.8 * dt);
+  const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q") || player.specialTimer > 0;
+  if (boosting) {
+    player.energy = Math.max(0, player.energy - 24 * dt);
+    player.regenLock = Math.max(player.regenLock, 2.0);
+  } else if (!anyActionHeld && player.regenLock <= 0) {
+    player.energy = Math.min(100, player.energy + 0.9 * dt);
+  }
   player.energy = Number.isFinite(player.energy) ? clamp(player.energy, 0, 100) : 0;
 
   const e = player.energy;
@@ -594,6 +598,10 @@ function update(dt) {
   if (player.specialTimer > 0) {
     player.specialTimer = Math.max(0, player.specialTimer - dt);
     const isFlame = selected.specialType === "flame";
+    const drainRate = isFlame ? 28 : 22;
+    player.energy = Math.max(0, player.energy - drainRate * dt);
+    player.regenLock = Math.max(player.regenLock || 0, 2.0);
+
     const origin = new THREE.Vector3(player.x + fwd.x * 1.6, player.y + (view === "1st" ? 0.55 : 0.1), fwd.z * 1.6);
     volBeam.update({ origin, yaw: worldHeadingYaw, length: isFlame ? 38 : 105, width: isFlame ? 3.2 : 1.35, dt, time: t });
     const range = isFlame ? 38 : 110;
@@ -603,7 +611,10 @@ function update(dt) {
       const p = en.mesh.position;
       if (p.z < 0 && p.z > -range && Math.hypot(p.x - player.x, p.y - player.y) < en.radius + 2.4) en.hp -= 160 * dt;
     }
-    if (player.specialTimer <= 0) volBeam.setVisible(false);
+    if (player.specialTimer <= 0 || player.energy <= 0) {
+      player.specialTimer = 0;
+      volBeam.setVisible(false);
+    }
   }
   if (player.empRadius > 0) {
     player.empRadius += 42 * dt;
