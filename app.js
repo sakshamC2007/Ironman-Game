@@ -280,16 +280,8 @@ function shoot(geo, color, x, z, vx, vz, damage, radius, homing) {
   return mesh;
 }
 
-function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.55) {
-  const mesh = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 8), basic(0xffe6cc));
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(size * 1.35, 8, 8),
-    basic(color, { transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })
-  );
-  mesh.add(core, halo);
-  mesh.position.set(x, y, z);
-  scene.add(mesh);
+function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.28) {
+  const mesh = addMesh(new THREE.SphereGeometry(size, 6, 6), basic(color), x, y, z);
   foeShots.push({ mesh, vx, vy, vz, damage });
 }
 
@@ -701,11 +693,13 @@ function update(dt) {
     if (thorSuppressAllies) continue;
 
     if (a.kind === "hawkeye") {
-      const anchor = buildings.find((b) => b.position.z > -95 && b.position.z < -8) || a.anchor;
-      if (anchor) {
-        a.anchor = anchor;
-        const ledge = getBuildingRoofLedge(anchor, 1.2);
-        a.mesh.position.set(ledge.x, ledge.y, ledge.z + Math.sin(t * 2.8 + a.phase) * 3.5);
+      if (!a.anchor || a.anchor.position.z > 4) {
+        a.anchor = buildings.find((b) => b.position.z > -110 && b.position.z < -35) || a.anchor;
+      }
+      if (a.anchor) {
+        const ledge = getBuildingRoofLedge(a.anchor, 1.4);
+        a.targetPos.set(ledge.x, ledge.y, ledge.z);
+        a.mesh.position.lerp(a.targetPos, Math.min(1, dt * 6));
       }
       a.cooldown -= dt;
       const target = enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -8);
@@ -714,7 +708,7 @@ function update(dt) {
         a.mesh.lookAt(target.mesh.position);
         const bShot = shoot(new THREE.CylinderGeometry(0.11, 0.11, 2.8, 6), 0x6ef0ff, a.mesh.position.x, a.mesh.position.z, 0, 0, 42, 1.6);
         const bObj = bullets[bullets.length - 1];
-        bObj.mesh.position.y = a.mesh.position.y + 2.2;
+        bObj.mesh.position.y = a.mesh.position.y + 1.6;
         const dir = new THREE.Vector3().subVectors(target.mesh.position, bObj.mesh.position).normalize();
         bObj.vx = dir.x * 102; bObj.vy = dir.y * 102; bObj.vz = dir.z * 102;
         bShot.lookAt(target.mesh.position);
@@ -724,16 +718,16 @@ function update(dt) {
       const target =
         enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
         enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
-      if (target) a.laneX += (clamp(target.mesh.position.x, -10, 10) - a.laneX) * Math.min(1, dt * 1.8);
+      if (target) a.laneX += (clamp(target.mesh.position.x, -5.5, 5.5) - a.laneX) * Math.min(1, dt * 1.6);
 
       for (const b of buildings) {
-        if (Math.abs(b.position.z - (-36)) > (b.userData?.depth || 12) * 0.5 + 4) continue;
-        const halfW = (b.userData?.width || 10) * 0.5 + 4.2;
+        if (Math.abs(b.position.z - (-36)) > (b.userData?.depth || 12) * 0.5 + 8) continue;
+        const halfW = (b.userData?.width || 10) * 0.5 + 7.5;
         if (Math.abs(a.laneX - b.position.x) < halfW) {
           a.laneX = b.position.x - Math.sign(b.position.x || 1) * halfW;
         }
       }
-      a.laneX = clamp(a.laneX, -12, 12);
+      a.laneX = clamp(a.laneX, -5.5, 5.5);
       a.mesh.position.set(a.laneX, -17.95, -36);
 
       const legs = a.mesh.userData?.legs;
@@ -831,7 +825,7 @@ function update(dt) {
       if (en.chargeTimer >= en.chargeDuration) {
         en.chargeTimer = 0;
         const dir = new THREE.Vector3(player.x - p.x, player.y - (p.y + 1.8), -p.z).normalize();
-        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 68, dir.y * 68, dir.z * 68, 28, 0xffaa33, 0.72);
+        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 68, dir.y * 68, dir.z * 68, 28, 0xffaa33, 0.34);
       }
       return false;
     }
@@ -840,7 +834,7 @@ function update(dt) {
     en.mesh.rotation.z = Math.sin(t * 2 + en.phase) * -0.18;
     en.fireTimer -= dt;
     if (en.fireTimer <= 0 && p.z > -100 && p.z < -15) {
-      spawnFoeBolt(p.x, p.y, p.z, (player.x - p.x) * 0.65, (player.y - p.y) * 0.65, 52, en.big ? 16 : 9, 0xff4d3b, 0.52);
+      spawnFoeBolt(p.x, p.y, p.z, (player.x - p.x) * 0.65, (player.y - p.y) * 0.65, 52, en.big ? 16 : 9, 0xff4d3b, 0.28);
       en.fireTimer = en.big ? 1.5 : 2.2;
     }
     if (p.z <= 6) return false;
@@ -856,7 +850,7 @@ function update(dt) {
       player.hp -= b.damage; player.regenLock = Math.max(player.regenLock || 0, 2.0);
       sfx.hit(); player.invuln = 0.35; burst(playerGroup.position, 0xff5c4d, 6); return true;
     }
-    return b.mesh.position.z > 8;
+    return b.mesh.position.z > 4 || b.mesh.position.distanceTo(camera.position) < 2.2;
   });
 
   step(particles, (p) => {
