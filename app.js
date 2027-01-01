@@ -3,7 +3,13 @@ import { makeRuin, makeWarzone } from "./warzone.js";
 import { createVolumetricBeam } from "./volumetric_beam.js";
 import { createSpringArmCamera } from "./spring_arm_camera.js";
 import { createChitauriEnemy, pickWaveEnemyKind } from "./chitauri.js";
-import { syncWaveAllies, createShieldProjectile, createHammerStrike, getBuildingRoofLedge } from "./allies.js";
+import {
+  syncWaveAllies,
+  syncHawkeyeBuildingSlots,
+  createShieldProjectile,
+  createHammerStrike,
+  getBuildingRoofLedge,
+} from "./allies.js";
 import { createCrowdSimulation } from "./crowd.js";
 import { sfx } from "./sfx.js";
 
@@ -76,6 +82,7 @@ for (let i = 0; i < 42; i++) {
   scene.add(b);
   buildings.push(b);
 }
+syncHawkeyeBuildingSlots(THREE, buildings);
 
 const playerGroup = makeIronMan(THREE);
 const { bodyMat, accentMat, coreMat, armPivots, thrusterPlumes = [] } = playerGroup.userData;
@@ -291,7 +298,7 @@ function shoot(geo, color, x, z, vx, vz, damage, radius, homing) {
 
 function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.28) {
   const mesh = addMesh(new THREE.SphereGeometry(size, 6, 6), basic(color), x, y, z);
-  foeShots.push({ mesh, vx, vy, vz, damage });
+  foeShots.push({ mesh, vx, vy, vz, damage, age: 0 });
 }
 
 function firePrimary() {
@@ -664,6 +671,8 @@ function update(dt) {
     }
   }
 
+  const carBoxes = war.getCarBoxes?.() || [];
+
   for (let i = allies.length - 1; i >= 0; i--) {
     const a = allies[i];
     if (a.kind === "hulk") {
@@ -705,33 +714,11 @@ function update(dt) {
     }
     if (thorSuppressAllies) continue;
 
-    if (a.kind === "hawkeye") {
-      if (!a.anchor || a.anchor.position.z > 4) {
-        a.anchor = buildings.find((b) => b.position.z > -110 && b.position.z < -35) || a.anchor;
-      }
-      if (a.anchor) {
-        const ledge = getBuildingRoofLedge(a.anchor, 1.4);
-        a.targetPos.set(ledge.x, ledge.y, ledge.z);
-        a.mesh.position.lerp(a.targetPos, Math.min(1, dt * 6));
-      }
-      a.cooldown -= dt;
-      const target = enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -8);
-      if (target && a.cooldown <= 0) {
-        a.cooldown = 1.3;
-        a.mesh.lookAt(target.mesh.position);
-        const bShot = shoot(new THREE.CylinderGeometry(0.11, 0.11, 2.8, 6), 0x6ef0ff, a.mesh.position.x, a.mesh.position.z, 0, 0, 42, 1.6);
-        const bObj = bullets[bullets.length - 1];
-        bObj.mesh.position.y = a.mesh.position.y + 1.6;
-        const dir = new THREE.Vector3().subVectors(target.mesh.position, bObj.mesh.position).normalize();
-        bObj.vx = dir.x * 102; bObj.vy = dir.y * 102; bObj.vz = dir.z * 102;
-        bShot.lookAt(target.mesh.position);
-        bShot.rotateX(Math.PI / 2);
-      }
-    } else if (a.kind === "cap") {
+    if (a.kind === "cap") {
       const target =
         enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
         enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
-      if (target) a.laneX += (clamp(target.mesh.position.x, -5.5, 5.5) - a.laneX) * Math.min(1, dt * 1.6);
+      if (target) a.laneX += (clamp(target.mesh.position.x, -4.5, 4.5) - a.laneX) * Math.min(1, dt * 1.4);
 
       for (const b of buildings) {
         if (Math.abs(b.position.z - (-36)) > (b.userData?.depth || 12) * 0.5 + 8) continue;
@@ -740,9 +727,20 @@ function update(dt) {
           a.laneX = b.position.x - Math.sign(b.position.x || 1) * halfW;
         }
       }
+
+      // Steer Cap out of car/wreck boxes if warzone exposes them
+      let blockedByCar = false;
+      for (const c of carBoxes) {
+        if (Math.abs(c.z - (-36)) < 7.5 && Math.abs(a.laneX - c.x) < (c.r || 3.4) + 1.6) {
+          a.laneX += (a.laneX >= c.x ? 1 : -1) * 14 * dt;
+          blockedByCar = true;
+        }
+      }
+
       a.laneX += crowd.getCrowdSeparation(a.laneX, -36, 3.0) * dt * 8;
-      a.laneX = clamp(a.laneX, -5.5, 5.5);
+      a.laneX = clamp(a.laneX, -4.5, 4.5);
       a.mesh.position.set(a.laneX, -17.95, -36);
+      a.mesh.visible = !blockedByCar;
 
       const legs = a.mesh.userData?.legs;
       if (legs?.length === 2) {
@@ -839,7 +837,7 @@ function update(dt) {
       if (en.chargeTimer >= en.chargeDuration) {
         en.chargeTimer = 0;
         const dir = new THREE.Vector3(player.x - p.x, player.y - (p.y + 1.8), -p.z).normalize();
-        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 68, dir.y * 68, dir.z * 68, 28, 0xffaa33, 0.34);
+        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 78, dir.y * 78, dir.z * 78, 28, 0xffaa33, 0.34);
       }
       return false;
     }
@@ -848,7 +846,8 @@ function update(dt) {
     en.mesh.rotation.z = Math.sin(t * 2 + en.phase) * -0.18;
     en.fireTimer -= dt;
     if (en.fireTimer <= 0 && p.z > -100 && p.z < -15) {
-      spawnFoeBolt(p.x, p.y, p.z, (player.x - p.x) * 0.65, (player.y - p.y) * 0.65, 52, en.big ? 16 : 9, 0xff4d3b, 0.28);
+      const dir = new THREE.Vector3(player.x - p.x, player.y - p.y, 18).normalize();
+      spawnFoeBolt(p.x, p.y, p.z, dir.x * 64, dir.y * 64, Math.max(48, dir.z * 64), en.big ? 16 : 9, 0xff4d3b, 0.28);
       en.fireTimer = en.big ? 1.5 : 2.2;
     }
     if (p.z <= 6) return false;
@@ -859,12 +858,13 @@ function update(dt) {
   });
 
   step(foeShots, (b) => {
+    b.age = (b.age || 0) + dt;
     move(b, dt);
-    if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2) {
+    if (player.invuln <= 0 && b.mesh.position.distanceTo(playerGroup.position) < 2.2) {
       player.hp -= b.damage; player.regenLock = Math.max(player.regenLock || 0, 2.0);
       sfx.hit(); player.invuln = 0.35; burst(playerGroup.position, 0xff5c4d, 6); return true;
     }
-    return b.mesh.position.z > 4 || b.mesh.position.distanceTo(camera.position) < 2.2;
+    return b.age > 3.2 || b.mesh.position.z > camera.position.z + 2;
   });
 
   step(particles, (p) => {
