@@ -5,13 +5,7 @@ function getAllyMats(THREE) {
   if (mats) return mats;
   return (mats = {
     hawkeyeSuit: new THREE.MeshStandardMaterial({ color: 0x2b3342, metalness: 0.45, roughness: 0.5 }),
-    hawkeyeAccent: new THREE.MeshStandardMaterial({
-      color: 0x9d6bff,
-      emissive: 0x5b21b6,
-      emissiveIntensity: 0.45,
-      metalness: 0.35,
-      roughness: 0.45,
-    }),
+    hawkeyeAccent: new THREE.MeshStandardMaterial({ color: 0x7c5cff, metalness: 0.35, roughness: 0.45 }),
     capBlue: new THREE.MeshStandardMaterial({ color: 0x1e56a0, metalness: 0.5, roughness: 0.4 }),
     capRed: new THREE.MeshStandardMaterial({ color: 0xc92a2a, metalness: 0.65, roughness: 0.28 }),
     capSilver: new THREE.MeshStandardMaterial({ color: 0xe9ecef, metalness: 0.88, roughness: 0.2 }),
@@ -33,12 +27,12 @@ function makeShieldDisc(THREE, scale = 1) {
   const { capRed, capSilver, capBlue } = getAllyMats(THREE);
   const shield = new THREE.Group();
   for (const [r, mat, zOff] of [
-    [1.05 * scale, capRed, 0],
-    [0.76 * scale, capSilver, 0.035 * scale],
-    [0.46 * scale, capRed, 0.07 * scale],
-    [0.22 * scale, capBlue, 0.105 * scale],
+    [0.95 * scale, capRed, 0],
+    [0.68 * scale, capSilver, 0.03 * scale],
+    [0.42 * scale, capRed, 0.06 * scale],
+    [0.2 * scale, capBlue, 0.09 * scale],
   ]) {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.11 * scale, 20), mat);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.1 * scale, 18), mat);
     disc.rotation.x = Math.PI / 2;
     disc.position.z = zOff;
     shield.add(disc);
@@ -47,19 +41,19 @@ function makeShieldDisc(THREE, scale = 1) {
 }
 
 function addLimbs(THREE, g, suitMat, accentMat, scale = 1) {
-  const legGeo = new THREE.CapsuleGeometry(0.15 * scale, 0.78 * scale, 4, 8);
+  const legGeo = new THREE.CapsuleGeometry(0.14 * scale, 0.72 * scale, 4, 8);
   const legs = [];
-  for (const sx of [-0.26 * scale, 0.26 * scale]) {
+  for (const sx of [-0.24 * scale, 0.24 * scale]) {
     const leg = new THREE.Mesh(legGeo, suitMat);
-    leg.position.set(sx, 0.68 * scale, 0);
+    leg.position.set(sx, 0.62 * scale, 0);
     g.add(leg);
     legs.push(leg);
   }
-  const armGeo = new THREE.CapsuleGeometry(0.12 * scale, 0.62 * scale, 4, 8);
-  for (const sx of [-0.52 * scale, 0.52 * scale]) {
+  const armGeo = new THREE.CapsuleGeometry(0.11 * scale, 0.56 * scale, 4, 8);
+  for (const sx of [-0.48 * scale, 0.48 * scale]) {
     const arm = new THREE.Mesh(armGeo, accentMat || suitMat);
-    arm.position.set(sx, 1.56 * scale, 0.08 * scale);
-    arm.rotation.x = -0.35;
+    arm.position.set(sx, 1.45 * scale, 0.06 * scale);
+    arm.rotation.x = -0.3;
     g.add(arm);
   }
   return legs;
@@ -69,48 +63,39 @@ function makeHawkeyeMesh(THREE) {
   const { hawkeyeSuit, hawkeyeAccent, arrowMat } = getAllyMats(THREE);
   const g = new THREE.Group();
 
-  addLimbs(THREE, g, hawkeyeSuit, hawkeyeAccent, 1.7);
+  addLimbs(THREE, g, hawkeyeSuit, hawkeyeAccent, 0.85);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.46, 1.4, 10), hawkeyeSuit);
-  torso.position.set(0, 2.35, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), hawkeyeSuit);
-  head.position.set(0, 3.38, 0.05);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.82, 8), hawkeyeSuit);
+  torso.position.set(0, 1.32, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), hawkeyeSuit);
+  head.position.set(0, 1.9, 0.03);
 
-  const bow = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.11, 6, 20, Math.PI), hawkeyeAccent);
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.045, 5, 14, Math.PI), hawkeyeAccent);
   bow.rotation.z = -Math.PI / 2;
-  bow.position.set(0.85, 2.55, 0.72);
+  bow.position.set(0.38, 1.42, 0.28);
 
-  const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.0, 6), arrowMat);
+  const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.2, 6), arrowMat);
   arrow.rotation.x = Math.PI / 2;
-  arrow.position.set(0.85, 2.55, 1.65);
+  arrow.position.set(0.38, 1.42, 0.68);
 
-  // High-contrast rooftop rim ring so Hawkeye stays readable against dark windows
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.3, 1.85, 24),
-    new THREE.MeshBasicMaterial({ color: 0x7ef9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.18, 0);
-
-  g.add(torso, head, bow, arrow, ring);
-  g.scale.setScalar(1.65);
+  g.add(torso, head, bow, arrow);
+  g.scale.setScalar(0.8);
   return g;
 }
 
 function makeCapMesh(THREE) {
   const { capBlue } = getAllyMats(THREE);
   const g = new THREE.Group();
+  const legs = addLimbs(THREE, g, capBlue, capBlue, 1.25);
 
-  const legs = addLimbs(THREE, g, capBlue, capBlue, 1.55);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 1.1, 10), capBlue);
+  torso.position.set(0, 1.75, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), capBlue);
+  head.position.set(0, 2.58, 0.04);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.45, 1.32, 10), capBlue);
-  torso.position.set(0, 2.1, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), capBlue);
-  head.position.set(0, 3.08, 0.05);
-
-  const handShield = makeShieldDisc(THREE, 0.95);
+  const handShield = makeShieldDisc(THREE, 0.85);
   handShield.name = "handShield";
-  handShield.position.set(0.82, 2.18, 0.58);
+  handShield.position.set(0.68, 1.82, 0.48);
 
   g.add(torso, head, handShield);
   g.userData = { legs, handShield };
@@ -121,31 +106,27 @@ function makeHulkMesh(THREE) {
   const { hulkSkin, hulkPants } = getAllyMats(THREE);
   const g = new THREE.Group();
 
-  const legGeo = new THREE.CapsuleGeometry(0.4, 1.2, 5, 8);
-  for (const sx of [-0.65, 0.65]) {
+  const legGeo = new THREE.CapsuleGeometry(0.38, 1.15, 5, 8);
+  for (const sx of [-0.62, 0.62]) {
     const leg = new THREE.Mesh(legGeo, hulkSkin);
-    leg.position.set(sx, 1.15, 0);
+    leg.position.set(sx, 1.1, 0);
     g.add(leg);
   }
-
-  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.96, 1.35, 12), hulkPants);
-  shorts.position.set(0, 2.0, 0);
-
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(1.22, 1.75, 6, 12), hulkSkin);
-  chest.scale.set(1.4, 1, 0.94);
-  chest.position.set(0, 3.78, 0);
-
-  const armGeo = new THREE.CapsuleGeometry(0.38, 1.42, 5, 8);
-  for (const sx of [-1.62, 1.62]) {
+  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 0.9, 1.25, 12), hulkPants);
+  shorts.position.set(0, 1.9, 0);
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(1.15, 1.65, 6, 12), hulkSkin);
+  chest.scale.set(1.38, 1, 0.92);
+  chest.position.set(0, 3.62, 0);
+  const armGeo = new THREE.CapsuleGeometry(0.36, 1.35, 5, 8);
+  for (const sx of [-1.52, 1.52]) {
     const arm = new THREE.Mesh(armGeo, hulkSkin);
-    arm.position.set(sx, 3.55, 0.28);
-    arm.rotation.x = -0.48;
+    arm.position.set(sx, 3.4, 0.25);
+    arm.rotation.x = -0.45;
     arm.rotation.z = sx > 0 ? -0.22 : 0.22;
     g.add(arm);
   }
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 10), hulkSkin);
-  head.position.set(0, 5.55, 0.22);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.64, 12, 10), hulkSkin);
+  head.position.set(0, 5.32, 0.22);
 
   g.add(shorts, chest, head);
   return g;
@@ -158,19 +139,19 @@ export function getBuildingRoofLedge(building, inset = 1.6) {
   const halfW = (ud.width || 10) * 0.5;
   return {
     x: building.position.x + side * Math.max(0.6, halfW - inset),
-    y: building.position.y + (ud.height || 36) + 1.0,
+    y: building.position.y + (ud.height || 36) + 0.6,
     z: building.position.z,
   };
 }
 
-export function getBuildingRoofY(building, offset = 0.8) {
+export function getBuildingRoofY(building, offset = 0.6) {
   if (!building) return 10;
   return building.position.y + (building.userData?.height || 36) + offset;
 }
 
 export function createShieldProjectile(THREE, scene, ownerAlly, targetPos) {
-  const mesh = makeShieldDisc(THREE, 1.05);
-  const startPos = ownerAlly.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
+  const mesh = makeShieldDisc(THREE, 0.95);
+  const startPos = ownerAlly.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0));
   mesh.position.copy(startPos);
   scene.add(mesh);
 
@@ -182,11 +163,11 @@ export function createShieldProjectile(THREE, scene, ownerAlly, targetPos) {
   return {
     mesh,
     owner: ownerAlly,
-    phase: "out", // "out" -> "return"
+    phase: "out",
     speed: 74,
     dir,
     damage: 110,
-    radius: 2.6,
+    radius: 2.5,
     hitsLeft: 2,
     age: 0,
     maxAge: 3.4,
@@ -197,10 +178,10 @@ export function createHammerStrike(THREE, scene, targets) {
   const { hammerHead, hammerShaft } = getAllyMats(THREE);
   const mesh = new THREE.Group();
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.85, 0.85), hammerHead);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.2, 8), hammerShaft);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.78, 0.78), hammerHead);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.0, 8), hammerShaft);
   shaft.rotation.x = Math.PI / 2;
-  shaft.position.z = 0.55;
+  shaft.position.z = 0.5;
   mesh.add(head, shaft);
 
   const waypoints = targets.map((t) => t.mesh.position.clone());
@@ -228,23 +209,30 @@ export function syncWaveAllies(THREE, scene, allies, wave, buildings) {
 
   if (wantHawkeye && !allies.some((a) => a.kind === "hawkeye")) {
     const mesh = makeHawkeyeMesh(THREE);
-    const anchor = buildings.find((b) => b.position.z > -95 && b.position.z < -25) || buildings[0] || null;
+    const anchor = buildings.find((b) => b.position.z > -90 && b.position.z < -30) || buildings[0] || null;
     const ledge = getBuildingRoofLedge(anchor, 1.4);
     mesh.position.set(ledge.x, ledge.y, ledge.z);
     scene.add(mesh);
-    allies.push({ kind: "hawkeye", mesh, anchor, cooldown: 1.0, phase: rand(0, Math.PI * 2) });
+    allies.push({
+      kind: "hawkeye",
+      mesh,
+      anchor,
+      targetPos: new THREE.Vector3(ledge.x, ledge.y, ledge.z),
+      cooldown: 1.1,
+      phase: rand(0, Math.PI * 2),
+    });
   }
 
   if (wantCap && !allies.some((a) => a.kind === "cap")) {
     const mesh = makeCapMesh(THREE);
-    mesh.position.set(-4, -17.95, -36);
+    mesh.position.set(0, -17.95, -36);
     scene.add(mesh);
     allies.push({
       kind: "cap",
       mesh,
       cooldown: 1.6,
       shieldActive: false,
-      laneX: -4,
+      laneX: 0,
       phase: rand(0, Math.PI * 2),
     });
   }
