@@ -704,30 +704,52 @@ function update(dt) {
 
     if (a.kind === "cap") {
       const capZ = -36;
+      const baseY = -17.95;
       a.laneCooldown = Math.max(0, (a.laneCooldown || 0) - dt);
-      const blockedAhead = carBoxes.some(
-        (c) => Math.abs(c.x - a.laneX) < 3.2 && c.z < capZ + 6 && c.z > capZ - 18
+      a.hopTimer = Math.max(0, (a.hopTimer || 0) - dt);
+
+      const touchingNow = carBoxes.some(
+        (c) => Math.abs(c.x - a.laneX) < (c.r || 3.1) * 0.82 && Math.abs(c.z - capZ) < 4.5
       );
-      if (blockedAhead && a.laneCooldown <= 0) {
-        a.targetLaneX = pickClearCapLane(a.laneX, capZ, carBoxes);
-        a.laneCooldown = 0.55;
+      const blockedAhead = carBoxes.some(
+        (c) => Math.abs(c.x - a.laneX) < (c.r || 3.1) + 0.6 && c.z < capZ + 6 && c.z > capZ - 22
+      );
+
+      if (touchingNow && a.hopTimer <= 0) {
+        a.hopTimer = 0.42;
+      }
+
+      if ((blockedAhead || touchingNow) && a.laneCooldown <= 0) {
+        const nextLane = pickClearCapLane(a.laneX, capZ, carBoxes);
+        if (nextLane !== a.laneX) {
+          a.targetLaneX = nextLane;
+          a.laneCooldown = 0.45;
+        }
       }
 
       const target =
         enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
         enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
-      if (target && !blockedAhead && a.laneCooldown <= 0) {
-        a.targetLaneX = pickClearCapLane(target.mesh.position.x, capZ, carBoxes);
+      if (target && !blockedAhead && !touchingNow && a.laneCooldown <= 0) {
+        const desired = pickClearCapLane(target.mesh.position.x, capZ, carBoxes);
+        const laneClear = !carBoxes.some(
+          (c) => Math.abs(c.x - desired) < (c.r || 3.1) + 0.6 && c.z < capZ + 8 && c.z > capZ - 20
+        );
+        if (laneClear) a.targetLaneX = desired;
       }
 
       const desiredX = a.targetLaneX ?? a.laneX;
-      a.laneX += (desiredX - a.laneX) * Math.min(1, dt * 6.5);
-      a.mesh.position.set(a.laneX, -17.95, capZ);
+      const prevX = a.laneX;
+      a.laneX += (desiredX - a.laneX) * Math.min(1, dt * 9.5);
+
+      const hopArc = a.hopTimer > 0 ? Math.sin((1 - a.hopTimer / 0.42) * Math.PI) * 3.2 : 0;
+      a.mesh.position.set(a.laneX, baseY + hopArc, capZ);
+      a.mesh.rotation.y = clamp((a.laneX - prevX) * 18, -0.45, 0.45);
       a.mesh.visible = true;
 
       const legs = a.mesh.userData?.legs;
       if (legs?.length === 2) {
-        const swing = Math.sin(t * 8.5 + a.phase) * 0.45;
+        const swing = a.hopTimer > 0 ? 0.55 : Math.sin(t * 8.5 + a.phase) * 0.45;
         legs[0].rotation.x = swing;
         legs[1].rotation.x = -swing;
       }
