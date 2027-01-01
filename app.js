@@ -6,11 +6,11 @@ import { createChitauriEnemy, pickWaveEnemyKind } from "./chitauri.js";
 import {
   syncWaveAllies,
   syncHawkeyeBuildingSlots,
+  pickClearCapLane,
   createShieldProjectile,
   createHammerStrike,
   getBuildingRoofLedge,
 } from "./allies.js";
-import { createCrowdSimulation } from "./crowd.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -56,13 +56,6 @@ const war = makeWarzone(THREE, scene, sunLight);
 war.setReflectionContext?.(renderer, camera);
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.1, 32);
 scene.add(rimLight);
-
-const crowd = createCrowdSimulation(THREE, scene, {
-  count: 48,
-  roadY: -18,
-  minZ: -155,
-  maxZ: 18,
-});
 
 const basic = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
 function addMesh(geo, mat, x = 0, y = 0, z = 0) {
@@ -278,7 +271,6 @@ addEventListener("mouseup", (e) => { if (e.button === 0) mouseDown = false; });
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
 function burst(pos, color, count) {
-  crowd.triggerPanic(pos, 28, 1.0);
   const geo = new THREE.SphereGeometry(0.32, 6, 6), mat = basic(color);
   for (let i = 0; i < count; i++) {
     const v = new THREE.Vector3().randomDirection().multiplyScalar(10);
@@ -491,7 +483,6 @@ function update(dt) {
     menuTime += dt;
     nyEnv.update(dt, 18, buildings);
     war.update(dt, 18, buildings);
-    crowd.update(dt, 18, buildings);
     updateThrusters(menuTime, 0.35);
     playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
     playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
@@ -518,9 +509,6 @@ function update(dt) {
     if (b.position.z > -45 && b.position.z < 18) nearbyObstacles.push(b);
   }
   nyEnv.update(dt, scrollSpeed, buildings);
-
-  const threats = enemies.filter((en) => !en.falling).map((en) => en.mesh.position);
-  crowd.update(dt, scrollSpeed, buildings, threats);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   const dx = held("d", "arrowright") - held("a", "arrowleft");
@@ -715,32 +703,27 @@ function update(dt) {
     if (thorSuppressAllies) continue;
 
     if (a.kind === "cap") {
+      const capZ = -36;
+      a.laneCooldown = Math.max(0, (a.laneCooldown || 0) - dt);
+      const blockedAhead = carBoxes.some(
+        (c) => Math.abs(c.x - a.laneX) < 3.2 && c.z < capZ + 6 && c.z > capZ - 18
+      );
+      if (blockedAhead && a.laneCooldown <= 0) {
+        a.targetLaneX = pickClearCapLane(a.laneX, capZ, carBoxes);
+        a.laneCooldown = 0.55;
+      }
+
       const target =
         enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
         enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
-      if (target) a.laneX += (clamp(target.mesh.position.x, -4.5, 4.5) - a.laneX) * Math.min(1, dt * 1.4);
-
-      for (const b of buildings) {
-        if (Math.abs(b.position.z - (-36)) > (b.userData?.depth || 12) * 0.5 + 8) continue;
-        const halfW = (b.userData?.width || 10) * 0.5 + 7.5;
-        if (Math.abs(a.laneX - b.position.x) < halfW) {
-          a.laneX = b.position.x - Math.sign(b.position.x || 1) * halfW;
-        }
+      if (target && !blockedAhead && a.laneCooldown <= 0) {
+        a.targetLaneX = pickClearCapLane(target.mesh.position.x, capZ, carBoxes);
       }
 
-      // Steer Cap out of car/wreck boxes if warzone exposes them
-      let blockedByCar = false;
-      for (const c of carBoxes) {
-        if (Math.abs(c.z - (-36)) < 7.5 && Math.abs(a.laneX - c.x) < (c.r || 3.4) + 1.6) {
-          a.laneX += (a.laneX >= c.x ? 1 : -1) * 14 * dt;
-          blockedByCar = true;
-        }
-      }
-
-      a.laneX += crowd.getCrowdSeparation(a.laneX, -36, 3.0) * dt * 8;
-      a.laneX = clamp(a.laneX, -4.5, 4.5);
-      a.mesh.position.set(a.laneX, -17.95, -36);
-      a.mesh.visible = !blockedByCar;
+      const desiredX = a.targetLaneX ?? a.laneX;
+      a.laneX += (desiredX - a.laneX) * Math.min(1, dt * 6.5);
+      a.mesh.position.set(a.laneX, -17.95, capZ);
+      a.mesh.visible = true;
 
       const legs = a.mesh.userData?.legs;
       if (legs?.length === 2) {
