@@ -4,6 +4,7 @@ import { createVolumetricBeam } from "./volumetric_beam.js";
 import { createSpringArmCamera } from "./spring_arm_camera.js";
 import { createChitauriEnemy, pickWaveEnemyKind } from "./chitauri.js";
 import { syncWaveAllies, createShieldProjectile, createHammerStrike, getBuildingRoofLedge } from "./allies.js";
+import { createCrowdSimulation } from "./crowd.js";
 import { sfx } from "./sfx.js";
 
 const SAVE_KEY = "iron_legion_3d_save_v1", BEST_KEY = "iron_legion_3d_best_v1";
@@ -49,6 +50,13 @@ const war = makeWarzone(THREE, scene, sunLight);
 war.setReflectionContext?.(renderer, camera);
 const rimLight = new THREE.PointLight(0x5ae6ff, 1.1, 32);
 scene.add(rimLight);
+
+const crowd = createCrowdSimulation(THREE, scene, {
+  count: 48,
+  roadY: -18,
+  minZ: -155,
+  maxZ: 18,
+});
 
 const basic = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
 function addMesh(geo, mat, x = 0, y = 0, z = 0) {
@@ -263,6 +271,7 @@ addEventListener("mouseup", (e) => { if (e.button === 0) mouseDown = false; });
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
 function burst(pos, color, count) {
+  crowd.triggerPanic(pos, 28, 1.0);
   const geo = new THREE.SphereGeometry(0.32, 6, 6), mat = basic(color);
   for (let i = 0; i < count; i++) {
     const v = new THREE.Vector3().randomDirection().multiplyScalar(10);
@@ -475,6 +484,7 @@ function update(dt) {
     menuTime += dt;
     nyEnv.update(dt, 18, buildings);
     war.update(dt, 18, buildings);
+    crowd.update(dt, 18, buildings);
     updateThrusters(menuTime, 0.35);
     playerGroup.position.set(-4.5, Math.sin(menuTime * 2) * 0.4, -2);
     playerGroup.rotation.set(0.08, menuTime * 0.9, 0);
@@ -501,6 +511,9 @@ function update(dt) {
     if (b.position.z > -45 && b.position.z < 18) nearbyObstacles.push(b);
   }
   nyEnv.update(dt, scrollSpeed, buildings);
+
+  const threats = enemies.filter((en) => !en.falling).map((en) => en.mesh.position);
+  crowd.update(dt, scrollSpeed, buildings, threats);
 
   const held = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
   const dx = held("d", "arrowright") - held("a", "arrowleft");
@@ -727,6 +740,7 @@ function update(dt) {
           a.laneX = b.position.x - Math.sign(b.position.x || 1) * halfW;
         }
       }
+      a.laneX += crowd.getCrowdSeparation(a.laneX, -36, 3.0) * dt * 8;
       a.laneX = clamp(a.laneX, -5.5, 5.5);
       a.mesh.position.set(a.laneX, -17.95, -36);
 
