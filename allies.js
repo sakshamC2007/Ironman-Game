@@ -1,4 +1,5 @@
 const rand = (a, b) => a + Math.random() * (b - a);
+const HAWKEYE_SLOTS = new Set([2, 9, 16]); // 3 out of every 20 buildings
 
 let mats;
 function getAllyMats(THREE) {
@@ -132,6 +133,38 @@ function makeHulkMesh(THREE) {
   return g;
 }
 
+export function syncHawkeyeBuildingSlots(THREE, buildings) {
+  const { hawkeyeAccent } = getAllyMats(THREE);
+  buildings.forEach((b, idx) => {
+    const existing = b.getObjectByName("hawkeyeSlot");
+    const want = HAWKEYE_SLOTS.has(idx % 20);
+    if (!want) {
+      if (existing) b.remove(existing);
+      return;
+    }
+    if (existing) return;
+
+    const ud = b.userData || {};
+    const h = ud.height || 36;
+    const w = ud.width || 10;
+    const side = b.position.x >= 0 ? -1 : 1;
+
+    const slot = new THREE.Group();
+    slot.name = "hawkeyeSlot";
+
+    const rig = makeHawkeyeMesh(THREE);
+    const rx = side * Math.max(1.2, w * 0.28);
+    rig.position.set(rx, h + 0.2, 0);
+    rig.lookAt(0, h + 2, 40);
+
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.35, 8), hawkeyeAccent);
+    pad.position.set(rx, h + 0.05, 0);
+
+    slot.add(pad, rig);
+    b.add(slot);
+  });
+}
+
 export function getBuildingRoofLedge(building, inset = 1.6) {
   if (!building) return { x: -20, y: 14, z: -48 };
   const ud = building.userData || {};
@@ -142,11 +175,6 @@ export function getBuildingRoofLedge(building, inset = 1.6) {
     y: building.position.y + (ud.height || 36) + 0.6,
     z: building.position.z,
   };
-}
-
-export function getBuildingRoofY(building, offset = 0.6) {
-  if (!building) return 10;
-  return building.position.y + (building.userData?.height || 36) + offset;
 }
 
 export function createShieldProjectile(THREE, scene, ownerAlly, targetPos) {
@@ -203,25 +231,10 @@ export function createHammerStrike(THREE, scene, targets) {
 }
 
 export function syncWaveAllies(THREE, scene, allies, wave, buildings) {
-  const wantHawkeye = true;
+  syncHawkeyeBuildingSlots(THREE, buildings);
+
   const wantCap = wave >= 3;
   const wantHulk = wave >= 6;
-
-  if (wantHawkeye && !allies.some((a) => a.kind === "hawkeye")) {
-    const mesh = makeHawkeyeMesh(THREE);
-    const anchor = buildings.find((b) => b.position.z > -90 && b.position.z < -30) || buildings[0] || null;
-    const ledge = getBuildingRoofLedge(anchor, 1.4);
-    mesh.position.set(ledge.x, ledge.y, ledge.z);
-    scene.add(mesh);
-    allies.push({
-      kind: "hawkeye",
-      mesh,
-      anchor,
-      targetPos: new THREE.Vector3(ledge.x, ledge.y, ledge.z),
-      cooldown: 1.1,
-      phase: rand(0, Math.PI * 2),
-    });
-  }
 
   if (wantCap && !allies.some((a) => a.kind === "cap")) {
     const mesh = makeCapMesh(THREE);
