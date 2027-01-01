@@ -47,7 +47,7 @@ const nyEnv = makeBattleOfNYEnvironment(THREE, scene);
 const sunLight = scene.children.find((obj) => obj.isDirectionalLight) || null;
 const war = makeWarzone(THREE, scene, sunLight);
 war.setReflectionContext?.(renderer, camera);
-const rimLight = new THREE.PointLight(0x5ae6ff, 1.5, 40);
+const rimLight = new THREE.PointLight(0x5ae6ff, 1.1, 32);
 scene.add(rimLight);
 
 const basic = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
@@ -99,7 +99,7 @@ function applySuit() {
   accentMat.color.setHex(selected.accentColor);
   coreMat.color.setHex(selected.coreColor);
   coreMat.emissive.setHex(selected.coreColor);
-  coreMat.emissiveIntensity = 2.6;
+  coreMat.emissiveIntensity = 2.2;
   rimLight.color.setHex(selected.coreColor);
   text("hudSuitName", selected.name.toUpperCase());
   text("hudSpecialName", selected.specialName.toUpperCase());
@@ -280,12 +280,12 @@ function shoot(geo, color, x, z, vx, vz, damage, radius, homing) {
   return mesh;
 }
 
-function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 1.15) {
+function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.55) {
   const mesh = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 8), basic(0xfff1d0));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 8), basic(0xffe6cc));
   const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(size * 1.85, 8, 8),
-    basic(color, { transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.SphereGeometry(size * 1.35, 8, 8),
+    basic(color, { transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   mesh.add(core, halo);
   mesh.position.set(x, y, z);
@@ -499,7 +499,7 @@ function update(dt) {
   }
   if (player.energy <= 0 || player.falling) return fall(dt);
 
-  const scrollSpeed = keys.has("shift") ? 65 : 34;
+  const scrollSpeed = keys.has("shift") ? 50 : 24;
   const prevZMap = new Map();
   const nearbyObstacles = [];
   for (const b of buildings) {
@@ -514,7 +514,7 @@ function update(dt) {
   const dx = held("d", "arrowright") - held("a", "arrowleft");
   const dy = held("w", "arrowup") - held("s", "arrowdown");
   const boosting = keys.has("shift");
-  const speed = selected.speed * (boosting ? 1.45 : 1);
+  const speed = selected.speed * 0.78 * (boosting ? 1.35 : 1);
 
   player.regenLock = Math.max(0, (player.regenLock || 0) - dt);
   const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q");
@@ -575,7 +575,7 @@ function update(dt) {
   }
 
   rimLight.position.set(player.x, player.y + 2, 3);
-  coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.6;
+  coreMat.emissiveIntensity = Math.random() < flickerChance ? 0.5 : 2.2;
   updateThrusters(t, (boosting ? 1.0 : 0.35) * power);
 
   const fwd = headingForward(worldHeadingYaw);
@@ -724,21 +724,31 @@ function update(dt) {
       const target =
         enemies.find((en) => en.hp > 0 && !en.falling && en.role === "building" && en.mesh.position.z < -10) ||
         enemies.find((en) => en.hp > 0 && !en.falling && en.mesh.position.z < -12);
-      if (target) a.laneX += (clamp(target.mesh.position.x, -12, 12) - a.laneX) * Math.min(1, dt * 2.2);
+      if (target) a.laneX += (clamp(target.mesh.position.x, -10, 10) - a.laneX) * Math.min(1, dt * 1.8);
 
       for (const b of buildings) {
-        if (Math.abs(b.position.z - (-34)) > (b.userData?.depth || 12) * 0.5 + 3) continue;
-        const halfW = (b.userData?.width || 10) * 0.5 + 2.6;
+        if (Math.abs(b.position.z - (-36)) > (b.userData?.depth || 12) * 0.5 + 4) continue;
+        const halfW = (b.userData?.width || 10) * 0.5 + 4.2;
         if (Math.abs(a.laneX - b.position.x) < halfW) {
           a.laneX = b.position.x - Math.sign(b.position.x || 1) * halfW;
         }
       }
-      a.laneX = clamp(a.laneX, -15, 15);
-      a.mesh.position.set(a.laneX, -17.9 + Math.abs(Math.sin(t * 9 + a.phase)) * 0.35, -34);
-      a.cooldown -= dt;
-      if (target && a.cooldown <= 0) {
-        a.cooldown = 2.6;
-        allyShots.push(createShieldProjectile(THREE, scene, a.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0)), target.mesh.position));
+      a.laneX = clamp(a.laneX, -12, 12);
+      a.mesh.position.set(a.laneX, -17.95, -36);
+
+      const legs = a.mesh.userData?.legs;
+      if (legs?.length === 2) {
+        const swing = Math.sin(t * 8.5 + a.phase) * 0.45;
+        legs[0].rotation.x = swing;
+        legs[1].rotation.x = -swing;
+      }
+
+      if (!a.shieldActive) {
+        a.cooldown -= dt;
+        if (target && a.cooldown <= 0) {
+          a.shieldActive = true;
+          allyShots.push(createShieldProjectile(THREE, scene, a, target.mesh.position));
+        }
       }
     }
   }
@@ -749,20 +759,39 @@ function update(dt) {
   } else if (!enemies.length) startWave(wave + 1, true);
 
   step(allyShots, (s) => {
-    s.life -= dt;
-    s.mesh.position.x += s.vx * dt;
-    s.mesh.position.y += s.vy * dt;
-    s.mesh.position.z += s.vz * dt;
-    s.mesh.rotation.z += dt * 18;
-    for (const en of enemies) {
-      if (en.hp <= 0 || en.falling) continue;
-      if (s.mesh.position.distanceTo(en.mesh.position) < s.radius + en.radius) {
-        en.hp -= s.damage;
-        burst(en.mesh.position, 0xd9e2ec, 7);
-        if (--s.hitsLeft <= 0) return true;
+    s.age += dt;
+    s.mesh.rotation.z += dt * 20;
+
+    const returnAnchor = s.owner?.mesh
+      ? s.owner.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0))
+      : new THREE.Vector3(0, -16, -36);
+
+    if (s.phase === "out") {
+      s.mesh.position.addScaledVector(s.dir, s.speed * dt);
+      for (const en of enemies) {
+        if (en.hp <= 0 || en.falling) continue;
+        if (s.mesh.position.distanceTo(en.mesh.position) < s.radius + en.radius) {
+          en.hp -= s.damage;
+          burst(en.mesh.position, 0xe9ecef, 7);
+          if (--s.hitsLeft <= 0) { s.phase = "return"; break; }
+        }
       }
+      if (s.age > 1.15 || s.mesh.position.z < -130) s.phase = "return";
+    } else {
+      const toOwner = returnAnchor.clone().sub(s.mesh.position);
+      const dist = toOwner.length();
+      if (dist < 2.2 || s.age > s.maxAge) {
+        if (s.owner) {
+          s.owner.shieldActive = false;
+          s.owner.cooldown = 2.0;
+          if (s.owner.mesh.userData?.handShield) s.owner.mesh.userData.handShield.visible = true;
+        }
+        return true;
+      }
+      toOwner.normalize();
+      s.mesh.position.addScaledVector(toOwner, s.speed * 1.15 * dt);
     }
-    return s.life <= 0 || s.mesh.position.z < -160;
+    return false;
   });
 
   step(bullets, (b) => {
@@ -802,7 +831,7 @@ function update(dt) {
       if (en.chargeTimer >= en.chargeDuration) {
         en.chargeTimer = 0;
         const dir = new THREE.Vector3(player.x - p.x, player.y - (p.y + 1.8), -p.z).normalize();
-        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 68, dir.y * 68, dir.z * 68, 28, 0xffaa33, 1.45);
+        spawnFoeBolt(p.x, p.y + 1.8, p.z, dir.x * 68, dir.y * 68, dir.z * 68, 28, 0xffaa33, 0.72);
       }
       return false;
     }
@@ -811,7 +840,7 @@ function update(dt) {
     en.mesh.rotation.z = Math.sin(t * 2 + en.phase) * -0.18;
     en.fireTimer -= dt;
     if (en.fireTimer <= 0 && p.z > -100 && p.z < -15) {
-      spawnFoeBolt(p.x, p.y, p.z, (player.x - p.x) * 0.65, (player.y - p.y) * 0.65, 52, en.big ? 16 : 9, 0xff4d3b, 1.05);
+      spawnFoeBolt(p.x, p.y, p.z, (player.x - p.x) * 0.65, (player.y - p.y) * 0.65, 52, en.big ? 16 : 9, 0xff4d3b, 0.52);
       en.fireTimer = en.big ? 1.5 : 2.2;
     }
     if (p.z <= 6) return false;
