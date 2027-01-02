@@ -163,17 +163,17 @@ export function syncHawkeyeBuildingSlots(THREE, buildings) {
   buildings.forEach((b, idx) => {
     const existing = b.getObjectByName("hawkeyeSlot");
     const want = HAWKEYE_SLOTS.has(idx % 20);
-    if (!want) {
+    const ud = b.userData || {};
+    if (!want || ud.collapsed) {
       if (existing) b.remove(existing);
       return;
     }
     if (existing) return;
 
-    const ud = b.userData || {};
     const h = ud.height || 36;
     const w = ud.width || 10;
     const side = b.position.x >= 0 ? -1 : 1;
-    const roofY = h + 12;
+    const roofY = h + 10;
 
     const slot = new THREE.Group();
     slot.name = "hawkeyeSlot";
