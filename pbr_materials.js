@@ -1,4 +1,4 @@
-import { createScorchedEmissiveMap } from "./emmisive_maps.js";
+import { createScorchedEmissiveMap } from "./emissive_maps.js";
 
 function seededRand(seed) {
   let s = (seed * 1664525 + 1013904223) >>> 0;
