@@ -294,8 +294,10 @@ function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.28
 }
 
 function firePrimary() {
-  if (player.fireCooldown > 0) return;
+  if (player.fireCooldown > 0 || player.energy <= 0) return;
   player.fireCooldown = selected.fireCooldown;
+  player.energy = Math.max(0, player.energy - 4.5);
+  player.regenLock = Math.max(player.regenLock || 0, 2.0);
   player.shotPose = 0.28;
   sfx.shot();
   const fwd = headingForward(worldHeadingYaw);
@@ -515,7 +517,7 @@ function update(dt) {
   const speed = selected.speed * 0.78 * (boosting ? 1.35 : 1);
 
   player.regenLock = Math.max(0, (player.regenLock || 0) - dt);
-  const anyActionHeld = boosting || keys.has("e") || player.specialTimer > 0;
+  const anyActionHeld = boosting || mouseDown || keys.has("e") || keys.has("q") || player.specialTimer > 0;
   if (boosting) {
     player.energy = Math.max(0, player.energy - 24 * dt);
     player.regenLock = Math.max(player.regenLock, 2.0);
