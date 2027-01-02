@@ -1,6 +1,6 @@
 const rand = (a, b) => a + Math.random() * (b - a);
 const HAWKEYE_SLOTS = new Set([2, 9, 16]); // 3 out of every 20 buildings
-const CAP_LANES = [-7.5, -3.5, 3.5, 7.5];
+const CAP_LANES = [-6, -3.5, 3.5, 6];
 
 let mats;
 function getAllyMats(THREE) {
@@ -173,20 +173,21 @@ export function syncHawkeyeBuildingSlots(THREE, buildings) {
     const h = ud.height || 36;
     const w = ud.width || 10;
     const side = b.position.x >= 0 ? -1 : 1;
+    const roofY = h + 12;
 
     const slot = new THREE.Group();
     slot.name = "hawkeyeSlot";
 
     const rig = makeHawkeyeMesh(THREE);
     const rx = side * Math.max(1.2, w * 0.26);
-    rig.position.set(rx, h + 0.2, 0);
-    rig.lookAt(0, h + 2, 40);
+    rig.position.set(rx, roofY, 0);
+    rig.lookAt(0, roofY + 2, 40);
 
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 0.38, 8), hawkeyeAccent);
-    pad.position.set(rx, h + 0.05, 0);
+    pad.position.set(rx, roofY - 0.15, 0);
 
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), hawkeyeBeacon);
-    beacon.position.set(rx, h + 3.1, 0);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), hawkeyeBeacon);
+    beacon.position.set(rx, roofY + 3.1, 0);
 
     slot.add(pad, rig, beacon);
     b.add(slot);
