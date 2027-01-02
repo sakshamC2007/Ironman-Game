@@ -6,7 +6,7 @@ import {
   makeLathedProfileGeometry,
   makeSaggingCableGeometry,
 } from "./procedural_geo.js";
-import { createFacadeEmissiveMap, updateEmissivePulse } from "./emissive_maps.js";
+import { createFacadeEmissiveMap, updateEmissivePulse } from "./emmisive_maps.js";
 import { createVolumetricFog } from "./volumetric_fog.js";
 import { createPlanarReflection } from "./planar_reflection.js";
 import { createInteriorMappingMaterial, updateInteriorFog } from "./interior_mapping.js";
