@@ -401,7 +401,7 @@ function collapsedTower(THREE, wall, i, w, d) {
   }
 
   Object.assign(group.userData, {
-    width: w, height: h + 4, depth: d, hasHole: false, fall: null,
+    width: w, height: h + 4, depth: d, hasHole: false, fall: null, collapsed: true,
     slot: Math.floor(i / 2), emitters: [{ smoke: true, x: 0, y: h + 3, z: 0 }],
   });
   return group;
