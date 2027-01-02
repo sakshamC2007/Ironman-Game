@@ -58,6 +58,19 @@ const rimLight = new THREE.PointLight(0x5ae6ff, 1.1, 32);
 scene.add(rimLight);
 
 const basic = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
+const projectileGeometry = {
+  primary: new THREE.SphereGeometry(0.35, 8, 8),
+  barrage: new THREE.SphereGeometry(0.45, 8, 8),
+  missile: new THREE.ConeGeometry(0.35, 1.4, 8),
+  burst: new THREE.SphereGeometry(0.32, 6, 6),
+};
+const foeBoltGeometries = new Map();
+const projectileMaterials = new Map();
+function projectileMaterial(color) {
+  if (!projectileMaterials.has(color)) projectileMaterials.set(color, basic(color));
+  return projectileMaterials.get(color);
+}
+
 function addMesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -271,7 +284,7 @@ addEventListener("mouseup", (e) => { if (e.button === 0) mouseDown = false; });
 renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
 function burst(pos, color, count) {
-  const geo = new THREE.SphereGeometry(0.32, 6, 6), mat = basic(color);
+  const geo = projectileGeometry.burst, mat = projectileMaterial(color);
   for (let i = 0; i < count; i++) {
     const v = new THREE.Vector3().randomDirection().multiplyScalar(10);
     particles.push({ mesh: addMesh(geo, mat, pos.x, pos.y, pos.z), v, life: 0.45 });
@@ -283,13 +296,14 @@ function headingForward(yaw) {
 }
 
 function shoot(geo, color, x, z, vx, vz, damage, radius, homing) {
-  const mesh = addMesh(geo, basic(color), x, player.y, z);
+  const mesh = addMesh(geo, projectileMaterial(color), x, player.y, z);
   bullets.push({ mesh, vx, vy: 0, vz, damage, radius, homing });
   return mesh;
 }
 
 function spawnFoeBolt(x, y, z, vx, vy, vz, damage, color = 0xff4d3b, size = 0.28) {
-  const mesh = addMesh(new THREE.SphereGeometry(size, 6, 6), basic(color), x, y, z);
+  if (!foeBoltGeometries.has(size)) foeBoltGeometries.set(size, new THREE.SphereGeometry(size, 6, 6));
+  const mesh = addMesh(foeBoltGeometries.get(size), projectileMaterial(color), x, y, z);
   foeShots.push({ mesh, vx, vy, vz, damage, age: 0 });
 }
 
@@ -301,7 +315,7 @@ function firePrimary() {
   player.shotPose = 0.28;
   sfx.shot();
   const fwd = headingForward(worldHeadingYaw);
-  shoot(new THREE.SphereGeometry(0.35, 8, 8), selected.coreColor, player.x + fwd.x * 2.5, fwd.z * 2.5, fwd.x * 95, fwd.z * 95, 24, 1.5);
+  shoot(projectileGeometry.primary, selected.coreColor, player.x + fwd.x * 2.5, fwd.z * 2.5, fwd.x * 95, fwd.z * 95, 24, 1.5);
 }
 
 function fireSpecial() {
@@ -317,7 +331,7 @@ function fireSpecial() {
     volBeam.setVisible(true);
   } else if (type === "barrage") {
     const fwd = headingForward(worldHeadingYaw);
-    for (let i = -2; i <= 2; i++) shoot(new THREE.SphereGeometry(0.45, 8, 8), 0xff9f43, player.x + i * 0.7, -2, fwd.x * 100 + i * 4.5, fwd.z * 100, 30, 1.8);
+    for (let i = -2; i <= 2; i++) shoot(projectileGeometry.barrage, 0xff9f43, player.x + i * 0.7, -2, fwd.x * 100 + i * 4.5, fwd.z * 100, 30, 1.8);
   } else {
     player.empRadius = 1.5;
     ring.position.set(player.x, player.y, 0);
@@ -338,7 +352,7 @@ function fireMissiles() {
   sfx.missile();
   const fwd = headingForward(worldHeadingYaw);
   for (let i = 0; i < salvo; i++) {
-    const m = shoot(new THREE.ConeGeometry(0.35, 1.4, 8), 0xe8b34b, player.x + (i ? 1.4 : -1.4), -1, fwd.x * 75, fwd.z * 75, 65, 2.2, enemies[i % enemies.length]);
+    const m = shoot(projectileGeometry.missile, 0xe8b34b, player.x + (i ? 1.4 : -1.4), -1, fwd.x * 75, fwd.z * 75, 65, 2.2, enemies[i % enemies.length]);
     m.rotation.set(-Math.PI / 2, worldHeadingYaw, 0);
   }
 }
