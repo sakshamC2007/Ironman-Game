@@ -23,15 +23,71 @@ let mats;
 function getMaterials(THREE) {
   if (mats) return mats;
   return (mats = {
-    hull: new THREE.MeshStandardMaterial({ color: 0x3b352f, metalness: 0.78, roughness: 0.38 }),
-    trim: new THREE.MeshStandardMaterial({ color: 0x5c5346, metalness: 0.85, roughness: 0.28 }),
+    hull: new THREE.MeshStandardMaterial({ color: 0x354238, metalness: 0.68, roughness: 0.46 }),
+    trim: new THREE.MeshStandardMaterial({ color: 0x806642, metalness: 0.78, roughness: 0.34 }),
+    skin: new THREE.MeshStandardMaterial({ color: 0x84945b, roughness: 0.72 }),
     plasma: new THREE.MeshBasicMaterial({ color: 0x38e8ff }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff9f43 }),
+    eyes: new THREE.MeshBasicMaterial({ color: 0xbaff3b }),
   });
 }
 
+function addAlienRaider(THREE, group, bulky = false) {
+  const { hull, trim, skin, eyes } = getMaterials(THREE);
+  const raider = new THREE.Group();
+  const armorSize = bulky ? 1.18 : 1;
+  raider.scale.setScalar(armorSize);
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 4, 8), skin);
+  torso.position.set(0, 1.15, 0.08);
+  const breastplate = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.52, 0.2), hull);
+  breastplate.position.set(0, 1.2, 0.31);
+  const chestMark = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.04), eyes);
+  chestMark.position.set(0, 1.2, 0.43);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 10, 8), skin);
+  head.scale.set(0.9, 1.2, 0.86);
+  head.position.set(0, 1.95, 0.1);
+  const helm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.37, 0), trim);
+  helm.scale.set(1.05, 0.82, 0.95);
+  helm.position.set(0, 2.05, 0.03);
+  const eyeGeo = new THREE.SphereGeometry(0.075, 8, 6);
+  const eyeL = new THREE.Mesh(eyeGeo, eyes);
+  const eyeR = new THREE.Mesh(eyeGeo, eyes);
+  eyeL.position.set(-0.13, 1.98, 0.35);
+  eyeR.position.set(0.13, 1.98, 0.35);
+
+  const hornGeo = new THREE.ConeGeometry(0.12, 0.52, 5);
+  const hornL = new THREE.Mesh(hornGeo, hull);
+  const hornR = new THREE.Mesh(hornGeo, hull);
+  hornL.position.set(-0.25, 2.34, 0);
+  hornR.position.set(0.25, 2.34, 0);
+  hornL.rotation.z = -0.3;
+  hornR.rotation.z = 0.3;
+
+  const shoulderGeo = new THREE.SphereGeometry(bulky ? 0.3 : 0.23, 8, 6);
+  const armGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.7, 6);
+  const legGeo = new THREE.CylinderGeometry(0.13, 0.1, 0.65, 6);
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Mesh(shoulderGeo, trim);
+    shoulder.position.set(side * 0.53, 1.48, 0.06);
+    const arm = new THREE.Mesh(armGeo, skin);
+    arm.position.set(side * 0.59, 1.08, 0.08);
+    arm.rotation.z = side * -0.12;
+    const gauntlet = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.3), hull);
+    gauntlet.position.set(side * 0.62, 0.84, 0.22);
+    const leg = new THREE.Mesh(legGeo, hull);
+    leg.position.set(side * 0.2, 0.34, 0.02);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.42), trim);
+    boot.position.set(side * 0.2, 0.03, 0.13);
+    raider.add(shoulder, arm, gauntlet, leg, boot);
+  }
+  raider.add(torso, breastplate, chestMark, head, helm, eyeL, eyeR, hornL, hornR);
+  group.add(raider);
+}
+
 function buildSledgeMesh(THREE, kind) {
-  const { hull, trim, plasma, ember } = getMaterials(THREE);
+  const { hull, trim, plasma } = getMaterials(THREE);
   const g = new THREE.Group();
 
   if (kind === "leviathan") {
@@ -62,32 +118,21 @@ function buildSledgeMesh(THREE, kind) {
     g.add(pod);
   }
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 1.15, 8), hull);
-  torso.position.set(0, 0.78, 0.15);
-  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), trim);
-  head.position.set(0, 1.52, 0.15);
-  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 6), ember);
-  staff.position.set(0.52, 1.05, -0.15);
-  staff.rotation.x = Math.PI * 0.38;
-  g.add(torso, head, staff);
+  addAlienRaider(THREE, g, kind === "chariot");
 
   return g;
 }
 
 function buildPerchedMesh(THREE) {
-  const { hull, trim, ember } = getMaterials(THREE);
+  const { plasma } = getMaterials(THREE);
   const g = new THREE.Group();
-
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.25, 1.35, 8), hull);
-  body.position.set(0, 0.7, 0);
-  const helm = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.65, 6), trim);
-  helm.position.set(0, 1.62, 0);
-  const scepter = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), ember);
-  scepter.position.set(0.35, 1.25, 0.35);
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), ember);
+  addAlienRaider(THREE, g, false);
+  const scepter = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), plasma);
+  scepter.position.set(0.68, 1.25, 0.35);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), plasma);
   orb.name = "scepterOrb";
-  orb.position.set(0.35, 2.1, 0.35);
-  g.add(body, helm, scepter, orb);
+  orb.position.set(0.68, 2.1, 0.35);
+  g.add(scepter, orb);
 
   return g;
 }
